@@ -156,64 +156,75 @@ echo json_encode(['received' => true]);</code></pre>
       <!-- Section 2: Event Catalogs & Payload Specifications -->
       <h2 style="font-size: 16px; margin-top: 25px; border-bottom: 1px solid #e5e7eb; padding-bottom: 5px; color: #111827; font-weight: bold;">2. Event Catalog & Payload Specifications</h2>
 
-      <h3 style="font-size: 13px; margin-top: 20px; color: #dc2626; font-weight: bold;">Event: ALARM_TRIGGERED</h3>
-      <p style="margin-bottom: 6px;">Dispatched immediately when an active fire alarm, manual pull station, or smoke detector triggers on any panel in your scope.</p>
+      <h3 style="font-size: 13px; margin-top: 20px; color: #dc2626; font-weight: bold;">Event: ALARM_TRIGGERED (also FAULT_REPORTED / ZONE_UPDATE)</h3>
+      <p style="margin-bottom: 6px;">Dispatched immediately when an active alarm, fault, or zone state change occurs on any panel in your scope.</p>
       <pre style="background: #1e293b; color: #f8fafc; padding: 12px; border-radius: 6px; font-family: monospace; font-size: 11px; line-height: 1.4; overflow-x: auto;"><code>{
   "id": "evt_9a4f2e08b17c",
   "event": "ALARM_TRIGGERED",
-  "timestamp": "2026-09-23T16:40:00.124Z",
+  "timestamp": "2026-11-25T13:55:04.123Z",
   "companyId": "${webhook.companyId || "comp_123"}",
   "branchId": "branch_north_facility",
   "data": {
     "serial": "P-219111",
     "panelName": "Warehouse 4 Fire Panel",
-    "alarm": true,
     "panelType": "Fire Alarm",
-    "zones": [1, 2, 1, 1, 1, 1, 1, 1],
-    "triggeredZones": [2],
-    "zoneStatus": {
-      "zone1": "Normal",
+    "alarm": true,
+    "triggeredZones": ["zone2"],
+    "zones": {
+      // Standard zones (1–8) possible outputs per zone:
+      // "NORMAL" | "FIRE_ALARM" (or "ALARM") | "FAULT_SHORT" | "FAULT_OPEN" | "ISOLATE" | "OFFLINE"
+      "zone1": "NORMAL",
       "zone2": "FIRE_ALARM",
-      "zone3": "Normal"
+      "zone3": "FAULT_SHORT",
+      "zone4": "FAULT_OPEN",
+      "zone5": "ISOLATE",
+      "zone6": "NORMAL",
+      "zone7": "NORMAL",
+      "zone8": "OFFLINE",
+
+      // Special zones at the end ("NORMAL" | "TRIGGERED" | "OFFLINE"):
+      "earthFault": "NORMAL",  // Earthing / ground leakage fault (Security: "tamper")
+      "evacuate": "NORMAL",    // Manual Evacuate / EVA (Security: "sirenCut", "evacuate")
+      "lowBattery": "NORMAL"   // Low Battery alert (Security also includes "nightZone")
     },
-    "ipAddress": "192.168.1.105",
-    "rawString": "219111$1$2$1$1$1$1$1$1"
+    "rawString": "219111$1$2$3$4$5$1$1$0"
   }
 }</code></pre>
 
       <h3 style="font-size: 13px; margin-top: 20px; color: #059669; font-weight: bold;">Event: ALARM_RESOLVED</h3>
-      <p style="margin-bottom: 6px;">Dispatched when a panel zone alarm is resolved, cleared, or silenced via hardware key or ZONE OFF command.</p>
+      <p style="margin-bottom: 6px;">Dispatched when a panel zone alarm clears via hardware reset or ZONE OFF command.</p>
       <pre style="background: #1e293b; color: #f8fafc; padding: 12px; border-radius: 6px; font-family: monospace; font-size: 11px; line-height: 1.4; overflow-x: auto;"><code>{
   "id": "evt_7c1d3a5e2f09",
   "event": "ALARM_RESOLVED",
-  "timestamp": "2026-09-23T16:45:10.880Z",
+  "timestamp": "2026-11-25T14:00:10.880Z",
   "companyId": "${webhook.companyId || "comp_123"}",
   "branchId": "branch_north_facility",
   "data": {
     "serial": "P-219111",
-    "zoneIndex": 1,
+    "panelName": "Warehouse 4 Fire Panel",
+    "panelType": "Fire Alarm",
     "alarm": false,
-    "resolvedBy": "operator@acmecorp.com",
-    "resolvedVia": "ZONE OFF command"
+    "resolvedZone": "zone2",
+    "zones": { "zone1": "NORMAL", "zone2": "NORMAL", /* ... */ "earthFault": "NORMAL", "evacuate": "NORMAL", "lowBattery": "NORMAL" }
   }
 }</code></pre>
 
       <h3 style="font-size: 13px; margin-top: 20px; color: #2563eb; font-weight: bold;">Event: TELEMETRY_UPDATE</h3>
-      <p style="margin-bottom: 6px;">Periodic telemetry heartbeat ping from panel hardware with full zone health matrix.</p>
+      <p style="margin-bottom: 6px;">Periodic 30-second heartbeat ping with full zone-wise health state.</p>
       <pre style="background: #1e293b; color: #f8fafc; padding: 12px; border-radius: 6px; font-family: monospace; font-size: 11px; line-height: 1.4; overflow-x: auto;"><code>{
   "id": "evt_3d5a7b9c1e2f",
   "event": "TELEMETRY_UPDATE",
-  "timestamp": "2026-09-23T16:50:00.000Z",
+  "timestamp": "2026-11-25T14:05:00.000Z",
   "companyId": "${webhook.companyId || "comp_123"}",
   "branchId": "branch_north_facility",
   "data": {
     "serial": "P-219111",
+    "panelName": "Warehouse 4 Fire Panel",
     "panelType": "Fire Alarm",
     "alarm": false,
-    "zones": [1, 1, 1, 1, 1, 1, 1, 1],
-    "signalQuality": 95,
-    "batteryVoltage": 12.6,
-    "acPower": true
+    "triggeredZones": [],
+    "zones": { "zone1": "NORMAL", "zone2": "NORMAL", /* ... */ "earthFault": "NORMAL", "evacuate": "NORMAL", "lowBattery": "NORMAL" },
+    "rawString": "219111$1$1$1$1$1$1$1$1"
   }
 }</code></pre>
 
