@@ -674,11 +674,19 @@ nav a {
   -webkit-touch-callout: none;
   user-select: none;
   -webkit-user-select: none;
+  overscroll-behavior-y: contain;
 
-  /* Modern mobile geometric tokens */
-  --radius-card: 14px;
-  --radius-element: 10px;
-  --radius-small: 6px;
+  /* Material 3 smooth corner geometry */
+  --radius-card: 18px;
+  --radius-element: 12px;
+  --radius-small: 8px;
+}
+
+/* Hide web-style scrollbars on native Android while keeping smooth scroll */
+.platform-android ::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
 }
 
 /* Allow text selection inside form inputs and readouts */
@@ -695,28 +703,36 @@ nav a {
 }
 
 /* Native micro-touch tactile feedback */
+.platform-android button,
+.platform-android a,
+.platform-android [role="button"] {
+  transition: transform 110ms cubic-bezier(0.2, 0.8, 0.2, 1), opacity 110ms ease, box-shadow 150ms ease, background 150ms ease;
+}
+
 .platform-android button:active,
 .platform-android a:active,
 .platform-android [role="button"]:active {
-  transform: scale(0.98);
-  transition: transform 80ms ease;
+  transform: scale(0.965);
 }
 
 .platform-android header button:active {
-  transform: scale(0.95);
+  transform: scale(0.94);
 }
 
 .platform-android .btn-primary:active,
 .platform-android .btn-secondary:active,
 .platform-android .btn-danger:active {
-  transform: scale(0.97);
+  transform: scale(0.96);
+  filter: brightness(0.94);
 }
 
 /* ── 1. Stylish Cards & Surfaces (Dark Theme - Default) ──────────────────── */
 
-.platform-android .surface-panel {
+.platform-android .surface-panel,
+.platform-android .table-shell {
   border-radius: var(--radius-card);
-  box-shadow: 0 4px 18px -2px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  border-color: rgba(255, 255, 255, 0.085);
+  box-shadow: 0 8px 24px -4px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.08);
   transition: transform 120ms ease, box-shadow 120ms ease, border-color 120ms ease;
 }
 
@@ -726,29 +742,31 @@ nav a {
 
 .platform-android .surface-alarm {
   border-radius: var(--radius-card);
-  box-shadow: 0 4px 20px -2px rgba(209, 52, 56, 0.28);
+  box-shadow: 0 8px 24px -4px rgba(209, 52, 56, 0.30), inset 0 1px 0 rgba(255, 255, 255, 0.08);
 }
 
 .platform-android .surface-panel.border-t-2 {
   border-radius: var(--radius-card);
-  box-shadow: 0 6px 22px -3px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  box-shadow: 0 8px 26px -4px rgba(0, 0, 0, 0.50), inset 0 1px 0 rgba(255, 255, 255, 0.09);
 }
 
 /* ── 2. Stylish Cards & Surfaces (Light Theme) ───────────────────────────── */
 
-.platform-android[data-theme="light"] .surface-panel {
+.platform-android[data-theme="light"] .surface-panel,
+.platform-android[data-theme="light"] .table-shell {
   border-radius: var(--radius-card);
-  box-shadow: 0 4px 16px -2px rgba(0, 20, 40, 0.08), 0 1px 3px rgba(0, 20, 40, 0.04), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  border-color: rgba(0, 20, 40, 0.09);
+  box-shadow: 0 6px 20px -4px rgba(0, 20, 40, 0.08), 0 1px 3px rgba(0, 20, 40, 0.04), inset 0 1px 0 rgba(255, 255, 255, 0.95);
 }
 
 .platform-android[data-theme="light"] .surface-alarm {
   border-radius: var(--radius-card);
-  box-shadow: 0 4px 20px -2px rgba(196, 43, 47, 0.16);
+  box-shadow: 0 6px 20px -4px rgba(196, 43, 47, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.65);
 }
 
 .platform-android[data-theme="light"] .surface-panel.border-t-2 {
   border-radius: var(--radius-card);
-  box-shadow: 0 6px 20px -3px rgba(0, 20, 40, 0.09), inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  box-shadow: 0 8px 22px -4px rgba(0, 20, 40, 0.09), inset 0 1px 0 rgba(255, 255, 255, 0.98);
 }
 
 /* ── 3. Translucent Frosted Glass Header ─────────────────────────────────── */
@@ -833,18 +851,43 @@ nav a {
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--border-focus) 25%, transparent);
 }
 
-.platform-android .btn-primary {
+.platform-android .btn-primary,
+.platform-android .btn-secondary,
+.platform-android .btn-danger {
   border-radius: var(--radius-element);
   font-weight: 600;
   letter-spacing: 0.01em;
 }
 
-.platform-android:not([data-theme="light"]) .btn-primary {
-  box-shadow: 0 3px 12px rgba(30, 107, 138, 0.35);
+.platform-android .btn-primary {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 88%, white) 0%, var(--accent) 100%);
+  box-shadow: 0 4px 14px -2px rgba(30, 107, 138, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.22);
 }
 
 .platform-android[data-theme="light"] .btn-primary {
-  box-shadow: 0 2px 10px rgba(26, 96, 120, 0.25);
+  box-shadow: 0 4px 12px -2px rgba(26, 96, 120, 0.30), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+}
+
+.platform-android .btn-secondary {
+  box-shadow: 0 2px 8px -1px rgba(0, 0, 0, 0.20), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.platform-android[data-theme="light"] .btn-secondary {
+  box-shadow: 0 2px 6px -1px rgba(0, 20, 40, 0.07), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+
+.platform-android .btn-danger {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--color-error) 88%, white) 0%, var(--color-error) 100%);
+  box-shadow: 0 4px 14px -2px rgba(209, 52, 56, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+
+.platform-android .zone-alarm,
+.platform-android .zone-normal {
+  border-radius: 10px;
+}
+
+.platform-android .zone-alarm {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 2px 10px -2px rgba(209, 52, 56, 0.25);
 }
 
 /* Floating GMS / MapZones toolbars */
