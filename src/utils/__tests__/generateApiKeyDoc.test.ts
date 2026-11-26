@@ -90,5 +90,8 @@ describe('generateApiKeyDoc', () => {
     const written = mockWindow.document.write.mock.calls[0][0];
     expect(written).toContain('name="viewport"');
     expect(written).toContain('Fyrlinc_API_Manual_Warehouse_Automation_9f8e');
+    expect(written).toContain('doc-pdf-mode');
+    expect(written).toContain('doc-page-break');
+    expect(written).toContain('size: A4 portrait');
   });
 });

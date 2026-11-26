@@ -26,9 +26,19 @@ export const buildWebhookDocHtml = (
     day: "numeric",
   });
 
+  const runningHeader = (pageLabel: string, isRepeat = false) => `
+    <div class="doc-running-bar${isRepeat ? " doc-running-repeat" : ""}">
+      <div class="doc-running-left">
+        <span class="doc-running-pill"></span>
+        <span>FYRLINC WEBHOOK REFERENCE</span>
+      </div>
+      <span>${escapeDocHtml(pageLabel)}</span>
+    </div>`;
+
   return `
     <style>${DOC_SHARED_STYLES}</style>
     <div class="doc-root">
+      <!-- PAGE 1: COVER -->
       <header class="doc-cover">
         <div class="doc-cover-rail"></div>
         <div class="doc-cover-ring1"></div>
@@ -62,77 +72,80 @@ export const buildWebhookDocHtml = (
       </header>
 
       <main class="doc-body">
-        <div class="doc-running-bar">
-          <div class="doc-running-left">
-            <span class="doc-running-pill"></span>
-            <span>FYRLINC WEBHOOK REFERENCE</span>
+        <!-- PAGE 2: CONFIGURATION, CONTENTS & HEADERS -->
+        <div class="doc-page-break"></div>
+        <div class="doc-page">
+          ${runningHeader("REAL-TIME EVENT STREAM · Page 2")}
+
+          <div class="doc-callout">
+            <strong>Real-Time Push vs REST API Polling:</strong>
+            Webhooks push signed HTTP POST payloads to your endpoint within milliseconds of panel state changes, eliminating scheduled polling requests.
           </div>
-          <span>REAL-TIME EVENT STREAM</span>
-        </div>
 
-        <div class="doc-callout">
-          <strong>Real-Time Push vs REST API Polling:</strong>
-          Webhooks push signed HTTP POST payloads to your endpoint within milliseconds of panel state changes, eliminating scheduled polling requests.
-        </div>
+          <div class="doc-secret-alert">
+            <span class="doc-secret-title">Webhook Signing Secret (HMAC-SHA256)</span>
+            <code class="doc-secret-value">${safeSecret}</code>
+          </div>
 
-        <div class="doc-secret-alert">
-          <span class="doc-secret-title">Webhook Signing Secret (HMAC-SHA256)</span>
-          <code class="doc-secret-value">${safeSecret}</code>
-        </div>
+          <div class="doc-table-wrap">
+            <table class="doc-kv-table">
+              <tbody>
+                <tr><th>Webhook ID</th><td><code>${safeWebhookId}</code></td></tr>
+                <tr><th>Target Endpoint URL</th><td><code>${safeUrl}</code></td></tr>
+                <tr><th>Subscribed Events</th><td><code>${escapeDocHtml(eventsList)}</code></td></tr>
+                <tr><th>Branch Scope</th><td>${branchScope}</td></tr>
+              </tbody>
+            </table>
+          </div>
 
-        <div class="doc-table-wrap">
-          <table class="doc-kv-table">
-            <tbody>
-              <tr><th>Webhook ID</th><td><code>${safeWebhookId}</code></td></tr>
-              <tr><th>Target Endpoint URL</th><td><code>${safeUrl}</code></td></tr>
-              <tr><th>Subscribed Events</th><td><code>${escapeDocHtml(eventsList)}</code></td></tr>
-              <tr><th>Branch Scope</th><td>${branchScope}</td></tr>
-            </tbody>
-          </table>
-        </div>
+          <h2 class="doc-contents-title">Contents</h2>
+          <div class="doc-contents-grid">
+            <a href="#wh-sec-1" class="doc-contents-cell is-tinted"><span class="doc-contents-num">01</span><span class="doc-contents-label">Delivery Headers &amp; Signatures</span></a>
+            <a href="#wh-sec-3" class="doc-contents-cell is-tinted"><span class="doc-contents-num">03</span><span class="doc-contents-label">Event Payload Schemas</span></a>
+            <a href="#wh-sec-2" class="doc-contents-cell"><span class="doc-contents-num">02</span><span class="doc-contents-label">Signature Verification Examples</span></a>
+            <a href="#wh-sec-4" class="doc-contents-cell"><span class="doc-contents-num">04</span><span class="doc-contents-label">Retry Policy &amp; Comparison</span></a>
+          </div>
 
-        <h2 class="doc-contents-title">Contents</h2>
-        <div class="doc-contents-grid">
-          <a href="#wh-sec-1" class="doc-contents-cell is-tinted"><span class="doc-contents-num">01</span><span class="doc-contents-label">Delivery Headers &amp; Signatures</span></a>
-          <a href="#wh-sec-3" class="doc-contents-cell is-tinted"><span class="doc-contents-num">03</span><span class="doc-contents-label">Event Payload Schemas</span></a>
-          <a href="#wh-sec-2" class="doc-contents-cell"><span class="doc-contents-num">02</span><span class="doc-contents-label">Signature Verification Examples</span></a>
-          <a href="#wh-sec-4" class="doc-contents-cell"><span class="doc-contents-num">04</span><span class="doc-contents-label">Retry Policy &amp; Comparison</span></a>
-        </div>
-
-        <section id="wh-sec-1" class="doc-section">
-          <h2 class="doc-h2"><span class="doc-h2-num">01</span>Security &amp; Signature Verification</h2>
-          <p class="doc-lead">
-            Every delivery includes an <code class="doc-inline-code">x-fyrlinc-signature</code> HMAC-SHA256 hex digest computed over the raw UTF-8 JSON body, alongside <code class="doc-inline-code">x-fyrlinc-timestamp</code> for replay protection.
-          </p>
-          <div class="doc-code-wrap">
-            <div class="doc-code-header"><span>Incoming HTTP Headers</span><span>POST</span></div>
-            <pre class="doc-code"><code>Content-Type: application/json
+          <section id="wh-sec-1" class="doc-section">
+            <h2 class="doc-h2"><span class="doc-h2-num">01</span>Security &amp; Signature Verification</h2>
+            <p class="doc-lead">
+              Every delivery includes an <code class="doc-inline-code">x-fyrlinc-signature</code> HMAC-SHA256 hex digest computed over the raw UTF-8 JSON body, alongside <code class="doc-inline-code">x-fyrlinc-timestamp</code> for replay protection.
+            </p>
+            <div class="doc-code-wrap">
+              <div class="doc-code-header"><span>Incoming HTTP Headers</span><span>POST</span></div>
+              <pre class="doc-code"><code>Content-Type: application/json
 User-Agent: Fyrlinc-Webhooks/1.0
 x-fyrlinc-signature: &lt;hex HMAC-SHA256 of raw request body&gt;
 x-fyrlinc-event: ALARM_TRIGGERED
 x-fyrlinc-timestamp: 1787508492</code></pre>
-          </div>
-          <div class="doc-table-wrap">
-            <table class="doc-navy-table">
-              <thead>
-                <tr><th>Header</th><th>Purpose</th></tr>
-              </thead>
-              <tbody>
-                <tr><td><code>x-fyrlinc-signature</code></td><td>Lowercase hex HMAC-SHA256 signature verified with constant-time compare</td></tr>
-                <tr><td><code>x-fyrlinc-event</code></td><td>Delivered event identifier matching payload <code>event</code> field</td></tr>
-                <tr><td><code>x-fyrlinc-timestamp</code></td><td>Unix epoch seconds; reject deltas &gt; 300s to block replays</td></tr>
-              </tbody>
-            </table>
-          </div>
-        </section>
+            </div>
+            <div class="doc-table-wrap">
+              <table class="doc-navy-table">
+                <thead>
+                  <tr><th>Header</th><th>Purpose</th></tr>
+                </thead>
+                <tbody>
+                  <tr><td><code>x-fyrlinc-signature</code></td><td>Lowercase hex HMAC-SHA256 signature verified with constant-time compare</td></tr>
+                  <tr><td><code>x-fyrlinc-event</code></td><td>Delivered event identifier matching payload <code>event</code> field</td></tr>
+                  <tr><td><code>x-fyrlinc-timestamp</code></td><td>Unix epoch seconds; reject deltas &gt; 300s to block replays</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </div>
 
-        <section id="wh-sec-2" class="doc-section">
-          <h2 class="doc-h2"><span class="doc-h2-num">02</span>Verification Code Examples</h2>
+        <!-- PAGE 3: VERIFICATION EXAMPLES (NODE & PYTHON) -->
+        <div class="doc-page-break"></div>
+        <div class="doc-page">
+          ${runningHeader("SIGNATURE VERIFICATION · Page 3", true)}
 
-          <h3 class="doc-h3">Node.js / Express</h3>
-          <div class="doc-code-wrap">
-            <div class="doc-code-header"><span>Node.js</span><span>Express raw body</span></div>
-            <pre class="doc-code"><code>const crypto = require('crypto');
+          <section id="wh-sec-2" class="doc-section">
+            <h2 class="doc-h2"><span class="doc-h2-num">02</span>Verification Code Examples</h2>
+
+            <h3 class="doc-h3">Node.js / Express</h3>
+            <div class="doc-code-wrap">
+              <div class="doc-code-header"><span>Node.js</span><span>Express raw body</span></div>
+              <pre class="doc-code"><code>const crypto = require('crypto');
 const express = require('express');
 const app = express();
 
@@ -156,12 +169,12 @@ app.post('/webhook', express.raw({ type: 'application/json' }), (req, res) => {
   console.log('Received valid Fyrlinc event:', event, payload);
   res.status(200).json({ received: true });
 });</code></pre>
-          </div>
+            </div>
 
-          <h3 class="doc-h3">Python / Flask</h3>
-          <div class="doc-code-wrap">
-            <div class="doc-code-header"><span>Python 3</span><span>Flask</span></div>
-            <pre class="doc-code"><code>import hmac, hashlib, time
+            <h3 class="doc-h3">Python / Flask</h3>
+            <div class="doc-code-wrap">
+              <div class="doc-code-header"><span>Python 3</span><span>Flask</span></div>
+              <pre class="doc-code"><code>import hmac, hashlib, time
 from flask import Flask, request, jsonify, abort
 
 app = Flask(__name__)
@@ -183,7 +196,14 @@ def fyrlinc_webhook():
     event_type = request.headers.get('x-fyrlinc-event')
     print(f"Verified event: {event_type} - Serial: {payload.get('data', {}).get('serial')}")
     return jsonify({"status": "acknowledged"}), 200</code></pre>
-          </div>
+            </div>
+          </section>
+        </div>
+
+        <!-- PAGE 4: PHP VERIFICATION + ALARM_TRIGGERED -->
+        <div class="doc-page-break"></div>
+        <div class="doc-page">
+          ${runningHeader("VERIFICATION & EVENTS · Page 4", true)}
 
           <h3 class="doc-h3">PHP</h3>
           <div class="doc-code-wrap">
@@ -209,15 +229,14 @@ $data = json_decode($rawPayload, true);
 http_response_code(200);
 echo json_encode(['received' => true]);</code></pre>
           </div>
-        </section>
 
-        <section id="wh-sec-3" class="doc-section">
-          <h2 class="doc-h2"><span class="doc-h2-num">03</span>Event Catalog &amp; Payload Specifications</h2>
+          <section id="wh-sec-3" class="doc-section">
+            <h2 class="doc-h2"><span class="doc-h2-num">03</span>Event Catalog: Alarm &amp; Fault Push</h2>
 
-          <h3 class="doc-h3">ALARM_TRIGGERED (also FAULT_REPORTED / ZONE_UPDATE)</h3>
-          <div class="doc-code-wrap">
-            <div class="doc-code-header"><span>JSON Payload</span><span>Immediate Push</span></div>
-            <pre class="doc-code"><code>{
+            <h3 class="doc-h3">ALARM_TRIGGERED (also FAULT_REPORTED / ZONE_UPDATE)</h3>
+            <div class="doc-code-wrap">
+              <div class="doc-code-header"><span>JSON Payload</span><span>Immediate Push</span></div>
+              <pre class="doc-code"><code>{
   "id": "evt_9a4f2e08b17c",
   "event": "ALARM_TRIGGERED",
   "timestamp": "2026-11-26T13:55:04.123Z",
@@ -245,7 +264,14 @@ echo json_encode(['received' => true]);</code></pre>
     "rawString": "219111$1$2$3$4$5$1$1$0"
   }
 }</code></pre>
-          </div>
+            </div>
+          </section>
+        </div>
+
+        <!-- PAGE 5: ALARM_RESOLVED & TELEMETRY_UPDATE -->
+        <div class="doc-page-break"></div>
+        <div class="doc-page">
+          ${runningHeader("EVENT PAYLOADS · Page 5", true)}
 
           <h3 class="doc-h3">ALARM_RESOLVED</h3>
           <div class="doc-code-wrap">
@@ -306,6 +332,12 @@ echo json_encode(['received' => true]);</code></pre>
   }
 }</code></pre>
           </div>
+        </div>
+
+        <!-- PAGE 6: STATUS, PING, RETRY POLICY & COMPARISON -->
+        <div class="doc-page-break"></div>
+        <div class="doc-page">
+          ${runningHeader("POLICY & COMPARISON · Page 6", true)}
 
           <h3 class="doc-h3">PANEL_STATUS_CHANGED &amp; test.ping</h3>
           <div class="doc-code-wrap">
@@ -337,37 +369,37 @@ echo json_encode(['received' => true]);</code></pre>
   }
 }</code></pre>
           </div>
-        </section>
 
-        <section id="wh-sec-4" class="doc-section">
-          <h2 class="doc-h2"><span class="doc-h2-num">04</span>Delivery Policy &amp; Comparison</h2>
-          <div class="doc-table-wrap">
-            <table class="doc-kv-table">
-              <tbody>
-                <tr><th>ACK Timeout</th><td>Return HTTP <code>200–299</code> within <strong>5 seconds</strong>; process downstream workflows asynchronously.</td></tr>
-                <tr><th>Retry Backoff</th><td>5 attempts: <code>0s</code>, <code>+15s</code>, <code>+1m</code>, <code>+5m</code>, <code>+15m</code>.</td></tr>
-                <tr><th>Idempotency</th><td>Deduplicate deliveries using the payload <code>id</code> field.</td></tr>
-              </tbody>
-            </table>
+          <section id="wh-sec-4" class="doc-section">
+            <h2 class="doc-h2"><span class="doc-h2-num">04</span>Delivery Policy &amp; Comparison</h2>
+            <div class="doc-table-wrap">
+              <table class="doc-kv-table">
+                <tbody>
+                  <tr><th>ACK Timeout</th><td>Return HTTP <code>200–299</code> within <strong>5 seconds</strong>; process downstream workflows asynchronously.</td></tr>
+                  <tr><th>Retry Backoff</th><td>5 attempts: <code>0s</code>, <code>+15s</code>, <code>+1m</code>, <code>+5m</code>, <code>+15m</code>.</td></tr>
+                  <tr><th>Idempotency</th><td>Deduplicate deliveries using the payload <code>id</code> field.</td></tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div class="doc-table-wrap">
+              <table class="doc-navy-table">
+                <thead>
+                  <tr><th>Capability</th><th>Webhooks (Push)</th><th>REST API (x-api-key)</th></tr>
+                </thead>
+                <tbody>
+                  <tr><td><strong>Delivery Model</strong></td><td>Automatic event-driven HTTP POST</td><td>Client-initiated GET / POST polling</td></tr>
+                  <tr><td><strong>Alarm Latency</strong></td><td>Immediate (&lt; 500ms)</td><td>Bound by polling interval</td></tr>
+                  <tr><td><strong>Primary Use Case</strong></td><td>Alarms, faults, clearances, live telemetry</td><td>Inventory queries, audits, command dispatch</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <div class="doc-docfooter">
+            <span>${safeOrg} — Confidential</span>
+            <span>Generated ${escapeDocHtml(new Date().toLocaleString())}</span>
           </div>
-
-          <div class="doc-table-wrap">
-            <table class="doc-navy-table">
-              <thead>
-                <tr><th>Capability</th><th>Webhooks (Push)</th><th>REST API (x-api-key)</th></tr>
-              </thead>
-              <tbody>
-                <tr><td><strong>Delivery Model</strong></td><td>Automatic event-driven HTTP POST</td><td>Client-initiated GET / POST polling</td></tr>
-                <tr><td><strong>Alarm Latency</strong></td><td>Immediate (&lt; 500ms)</td><td>Bound by polling interval</td></tr>
-                <tr><td><strong>Primary Use Case</strong></td><td>Alarms, faults, clearances, live telemetry</td><td>Inventory queries, audits, command dispatch</td></tr>
-              </tbody>
-            </table>
-          </div>
-        </section>
-
-        <div class="doc-docfooter">
-          <span>${safeOrg} — Confidential</span>
-          <span>Generated ${escapeDocHtml(new Date().toLocaleString())}</span>
         </div>
       </main>
     </div>
