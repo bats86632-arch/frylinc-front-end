@@ -50,12 +50,26 @@ jobs:
           zip -r ../bundle.zip .
           cd ..
 
-      - name: Upload to Firebase Storage
+      - name: Upload OTA Bundle Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Fyrlinc-OTA-Bundle
+          path: bundle.zip
+          retention-days: 14
+
+      - name: Authenticate to Google Cloud (if GCP_SA_KEY configured)
+        id: gcp_auth
+        if: ${{ env.GCP_SA_KEY != '' }}
+        env:
+          GCP_SA_KEY: ${{ secrets.GCP_SA_KEY }}
         uses: google-github-actions/auth@v2
         with:
           credentials_json: ${{ secrets.GCP_SA_KEY }}
 
-      - name: Upload Bundle to GCS Bucket
+      - name: Upload Bundle to GCS Bucket (if GCP_SA_KEY configured)
+        if: ${{ steps.gcp_auth.outcome == 'success' && env.GCP_SA_KEY != '' }}
+        env:
+          GCP_SA_KEY: ${{ secrets.GCP_SA_KEY }}
         uses: google-github-actions/upload-cloud-storage@v2
         with:
           path: 'bundle.zip'
