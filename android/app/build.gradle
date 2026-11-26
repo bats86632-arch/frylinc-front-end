@@ -37,7 +37,11 @@ android {
     }
     buildTypes {
         release {
-            signingConfig (rootProject.file("keystore.properties").exists() || rootProject.file("upload-keystore.jks").exists()) ? signingConfigs.release : signingConfigs.debug
+            if (rootProject.file("keystore.properties").exists() || rootProject.file("upload-keystore.jks").exists()) {
+                signingConfig signingConfigs.release
+            } else {
+                signingConfig signingConfigs.debug
+            }
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }

@@ -553,7 +553,7 @@ function wrapFullHtml(htmlContent: string, title: string): string {
     <div class="doc-pdf-mode">${htmlContent}</div>
     <script>
       window.onload = () => {
-        window.print();
+        setTimeout(() => window.print(), 150);
       };
     </script>
   </body>
@@ -563,49 +563,100 @@ function wrapFullHtml(htmlContent: string, title: string): string {
 async function generateAndSavePdf(htmlContent: string, pdfFilename: string): Promise<void> {
   if (typeof document === "undefined") return;
 
-  const wrapper = document.createElement("div");
-  wrapper.className = "doc-pdf-mode";
-  wrapper.style.position = "fixed";
-  wrapper.style.left = "-9999px";
-  wrapper.style.top = "0";
-  wrapper.style.width = "718px";
-  wrapper.style.background = "#ffffff";
-  wrapper.style.color = "#1e293b";
-  wrapper.innerHTML = `<style>${DOC_SHARED_STYLES}</style>${htmlContent}`;
-
-  document.body.appendChild(wrapper);
-
   try {
-    const html2pdfModule = await import("html2pdf.js");
-    const html2pdf = html2pdfModule.default;
+    const [{ default: html2pdf }, jspdfMod] = await Promise.all([
+      import("html2pdf.js"),
+      import("jspdf"),
+    ]);
+    const JsPdfCtor =
+      (jspdfMod as unknown as { jsPDF?: typeof jspdfMod.default; default: typeof jspdfMod.default })
+        .jsPDF || jspdfMod.default;
+
+    const parsed = document.createElement("div");
+    parsed.innerHTML = htmlContent;
+
+    const coverEl = parsed.querySelector(".doc-cover");
+    const bodyPages = Array.from(parsed.querySelectorAll(".doc-page"));
+    const pageHtmlChunks: string[] = [];
+
+    if (coverEl) {
+      pageHtmlChunks.push(
+        `<style>${DOC_SHARED_STYLES}</style><div class="doc-root">${coverEl.outerHTML}</div>`
+      );
+    }
+    for (const pageEl of bodyPages) {
+      pageHtmlChunks.push(
+        `<style>${DOC_SHARED_STYLES}</style><div class="doc-root"><main class="doc-body">${pageEl.outerHTML}</main></div>`
+      );
+    }
+    if (pageHtmlChunks.length === 0) {
+      pageHtmlChunks.push(htmlContent);
+    }
+
     type PdfWorker = {
       set: (opt: Record<string, unknown>) => PdfWorker;
       from: (el: HTMLElement) => PdfWorker;
-      outputPdf: (type: "blob") => Promise<Blob>;
+      toCanvas: () => PdfWorker;
+      get: (key: "canvas") => Promise<HTMLCanvasElement>;
     };
-    const worker = html2pdf() as unknown as PdfWorker;
-    const blob: Blob = await worker
-      .set({
-        margin: [10, 10, 10, 10],
-        filename: pdfFilename,
-        image: { type: "jpeg", quality: 0.96 },
-        html2canvas: {
-          scale: 2,
-          useCORS: true,
-          logging: false,
-          windowWidth: 1024,
-          scrollX: 0,
-          scrollY: 0,
-        },
-        jsPDF: { unit: "mm", format: "a4", orientation: "portrait" },
-        pagebreak: {
-          mode: ["css", "legacy"],
-          before: ".doc-page-break",
-          avoid: [".doc-code-wrap", ".doc-callout", ".doc-kv-table", ".doc-navy-table"],
-        },
-      })
-      .from(wrapper)
-      .outputPdf("blob");
+
+    const pdf = new JsPdfCtor("portrait", "mm", "a4");
+    const printableWidthMm = 190;
+    const printableHeightMm = 277;
+
+    for (let i = 0; i < pageHtmlChunks.length; i++) {
+      const pageHost = document.createElement("div");
+      pageHost.className = "doc-pdf-mode";
+      pageHost.style.width = "100%";
+      pageHost.style.margin = "0";
+      pageHost.style.background = "#ffffff";
+      pageHost.style.color = "#1e293b";
+      pageHost.innerHTML = pageHtmlChunks[i];
+
+      const worker = html2pdf() as unknown as PdfWorker;
+      const canvas = await worker
+        .set({
+          margin: [0, 10, 0, 10],
+          image: { type: "jpeg", quality: 0.95 },
+          html2canvas: {
+            scale: 2,
+            useCORS: true,
+            logging: false,
+            backgroundColor: "#ffffff",
+            windowWidth: 1024,
+            scrollX: 0,
+            scrollY: 0,
+            onclone: (clonedDoc: Document) => {
+              clonedDoc.querySelectorAll(".html2pdf__overlay").forEach((el) => {
+                const node = el as HTMLElement;
+                node.style.opacity = "1";
+                node.style.backgroundColor = "#ffffff";
+              });
+            },
+          },
+          jsPDF: { unit: "mm", format: "a4", orientation: "portrait" },
+        })
+        .from(pageHost)
+        .toCanvas()
+        .get("canvas");
+
+      if (!canvas || canvas.width === 0 || canvas.height === 0) {
+        throw new Error(`Rendered empty canvas for PDF page ${i + 1}`);
+      }
+
+      if (i > 0) {
+        pdf.addPage();
+      }
+      const rawHeightMm = (canvas.height * printableWidthMm) / canvas.width;
+      const fitScale = rawHeightMm > printableHeightMm ? printableHeightMm / rawHeightMm : 1;
+      const drawWidthMm = printableWidthMm * fitScale;
+      const drawHeightMm = rawHeightMm * fitScale;
+      const offsetXMm = 10 + (printableWidthMm - drawWidthMm) / 2;
+      const imgData = canvas.toDataURL("image/jpeg", 0.95);
+      pdf.addImage(imgData, "JPEG", offsetXMm, 10, drawWidthMm, drawHeightMm);
+    }
+
+    const blob = pdf.output("blob");
 
     await saveFile({
       blob,
@@ -622,10 +673,6 @@ async function generateAndSavePdf(htmlContent: string, pdfFilename: string): Pro
       filename: pdfFilename.replace(/\.pdf$/i, ".html"),
       mimeType: "text/html",
     });
-  } finally {
-    if (wrapper.parentNode) {
-      wrapper.parentNode.removeChild(wrapper);
-    }
   }
 }
 
