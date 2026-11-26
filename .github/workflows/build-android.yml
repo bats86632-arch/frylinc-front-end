@@ -10,6 +10,7 @@ on:
       - 'android/**'
       - 'package.json'
       - 'capacitor.config.ts'
+      - '.github/workflows/build-android.yml'
 
 jobs:
   build-android:

@@ -32,14 +32,12 @@ android {
                 storePassword System.getenv("KEYSTORE_PASSWORD") ?: "fyrlinc2026"
                 keyAlias System.getenv("KEY_ALIAS") ?: "fyrlinc-upload"
                 keyPassword System.getenv("KEY_PASSWORD") ?: "fyrlinc2026"
-            } else {
-                signingConfig signingConfigs.debug
             }
         }
     }
     buildTypes {
         release {
-            signingConfig signingConfigs.release
+            signingConfig (rootProject.file("keystore.properties").exists() || rootProject.file("upload-keystore.jks").exists()) ? signingConfigs.release : signingConfigs.debug
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
