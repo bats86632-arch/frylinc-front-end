@@ -64,6 +64,20 @@ describe('generateApiKeyDoc', () => {
     // Code samples
     expect(html).toContain('Node.js (fetch)');
     expect(html).toContain('Python (requests)');
+
+    // Cover layout & TOC
+    expect(html).toContain('doc-cover');
+    expect(html).toContain('doc-contents-grid');
+    expect(html).toContain('/panels/:serial/events');
+  });
+
+  it('escapes HTML characters in organization and key metadata', () => {
+    const xssKey: ApiKeyRecord = { ...sampleKey, label: '<img src=x onerror=alert(1)>' };
+    const html = buildApiKeyDocHtml(xssKey, 'Org <Test> & Co', 'key_<unsafe>');
+
+    expect(html).not.toContain('<img src=x onerror=alert(1)>');
+    expect(html).toContain('Org &lt;Test&gt; &amp; Co');
+    expect(html).toContain('key_&lt;unsafe&gt;');
   });
 
   it('writes responsive manual HTML to print window on web', () => {

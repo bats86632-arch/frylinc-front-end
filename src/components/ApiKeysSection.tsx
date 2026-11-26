@@ -1281,7 +1281,18 @@ export function ApiKeysSection({
               </div>
             </div>
             <div
-              className="flex-1 overflow-y-auto bg-white text-slate-900 p-2 sm:p-4 [&_.doc-root]:p-2 [&_.doc-root]:sm:p-6 [&_pre]:whitespace-pre-wrap [&_pre]:break-words [&_.doc-table-wrap]:overflow-x-auto"
+              className="flex-1 overflow-y-auto overflow-x-hidden bg-white text-slate-900 p-0 [&_pre]:whitespace-pre-wrap [&_pre]:break-words [&_.doc-table-wrap]:overflow-x-auto"
+              onClick={(e) => {
+                const anchor = (e.target as HTMLElement)?.closest('a[href^="#"]');
+                if (!anchor) return;
+                const href = anchor.getAttribute("href");
+                if (!href || href.length < 2) return;
+                e.preventDefault();
+                const targetEl = e.currentTarget.querySelector(href);
+                if (targetEl && "scrollIntoView" in targetEl) {
+                  (targetEl as HTMLElement).scrollIntoView({ behavior: "smooth", block: "start" });
+                }
+              }}
               dangerouslySetInnerHTML={{ __html: docModal.html }}
             />
           </div>

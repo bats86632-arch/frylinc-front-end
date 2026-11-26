@@ -1,67 +1,159 @@
 import { ApiKeyRecord } from "../types";
-import { exportDocHtml } from "./docExport";
+import { DOC_SHARED_STYLES, escapeDocHtml, exportDocHtml } from "./docExport";
 
 export const buildApiKeyDocHtml = (
   apiKey: ApiKeyRecord,
   orgName: string,
   actualKey?: string
 ): string => {
-  const baseUrl = import.meta.env.VITE_API_BASE_URL || "https://asia-south2-fyrlinc-project.cloudfunctions.net/api";
+  const baseUrl =
+    import.meta.env.VITE_API_BASE_URL ||
+    "https://asia-south2-fyrlinc-project.cloudfunctions.net/api";
   const finalActualKey = actualKey || apiKey.key;
-  const displayedKey = finalActualKey || `YOUR_SECRET_API_KEY (Ending in ${apiKey.last4})`;
+  const displayedKey =
+    finalActualKey || `YOUR_SECRET_API_KEY (Ending in ${apiKey.last4})`;
+  const safeOrg = escapeDocHtml(orgName);
+  const safeLabel = escapeDocHtml(apiKey.label || apiKey.id || "API Key");
+  const safeBaseUrl = escapeDocHtml(baseUrl);
+  const safeDisplayedKey = escapeDocHtml(displayedKey);
+  const safeCompanyId = escapeDocHtml(apiKey.companyId || "comp_123");
   const branchScope =
     apiKey.branchIds && apiKey.branchIds.length > 0
-      ? apiKey.branchIds.join(", ")
+      ? escapeDocHtml(apiKey.branchIds.join(", "))
       : "All Branches within Organization";
+  const docDate = new Date().toLocaleDateString("en-US", {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+  });
 
   return `
-    <div class="doc-root" style="font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; color: #1f2937; background-color: #ffffff; line-height: 1.55; font-size: 12px; box-sizing: border-box;">
-      <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; border-bottom: 2px solid #e5e7eb; padding-bottom: 12px; margin-bottom: 20px;">
-        <h1 style="font-size: 22px; color: #dc2626; margin: 0; font-weight: bold;">Fyrlinc REST API Integration Manual</h1>
-        <span style="background: #fef2f2; color: #dc2626; padding: 4px 10px; border-radius: 9999px; font-weight: 600; font-size: 10px; border: 1px solid #fecaca;">REST API v1</span>
-      </div>
+    <style>${DOC_SHARED_STYLES}</style>
+    <div class="doc-root">
+      <header class="doc-cover">
+        <div class="doc-cover-rail"></div>
+        <div class="doc-cover-ring1"></div>
+        <div class="doc-cover-ring2"></div>
+        <div class="doc-cover-main">
+          <p class="doc-cover-eyebrow">DEVELOPER DOCUMENTATION / REST API v1</p>
+          <h1 class="doc-cover-title">Fyrlinc REST API Integration Manual</h1>
+          <p class="doc-cover-subtitle">
+            Scoped HTTP endpoints, zone-wise telemetry schemas, remote panel commands, and runnable client examples.
+          </p>
+          <hr class="doc-cover-rule" />
+          <div class="doc-cover-meta">
+            <div class="doc-cover-meta-item">
+              <p class="doc-cover-meta-label">Organization</p>
+              <p class="doc-cover-meta-value">${safeOrg}</p>
+            </div>
+            <div class="doc-cover-meta-item">
+              <p class="doc-cover-meta-label">Branch Scope</p>
+              <p class="doc-cover-meta-value">${branchScope}</p>
+            </div>
+            <div class="doc-cover-meta-item">
+              <p class="doc-cover-meta-label">Credential Label</p>
+              <p class="doc-cover-meta-value">${safeLabel} (•••• ${escapeDocHtml(apiKey.last4)})</p>
+            </div>
+          </div>
+        </div>
+        <div class="doc-cover-footer">
+          <span>FYRLINC | API REFERENCE</span>
+          <span>${escapeDocHtml(docDate)}</span>
+        </div>
+      </header>
 
-      <div style="background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 8px; padding: 16px; margin-bottom: 20px;">
-        <p style="margin: 0 0 8px 0;"><strong style="color: #4b5563;">Organization:</strong> ${orgName}</p>
-        <p style="margin: 0 0 8px 0;"><strong style="color: #4b5563;">Branch Scope:</strong> ${branchScope}</p>
-        <p style="margin: 0 0 8px 0;"><strong style="color: #4b5563;">Key Label:</strong> ${apiKey.label}</p>
-        <p style="margin: 0 0 8px 0;"><strong style="color: #4b5563;">Base URL:</strong> <code style="font-family: monospace; color: #1d4ed8; word-break: break-all;">${baseUrl}</code></p>
-        <p style="margin: 0;"><strong style="color: #4b5563;">API Key:</strong> <span style="font-family: monospace; word-break: break-all;">${displayedKey}</span></p>
-      </div>
+      <main class="doc-body">
+        <div class="doc-running-bar">
+          <div class="doc-running-left">
+            <span class="doc-running-pill"></span>
+            <span>FYRLINC API REFERENCE</span>
+          </div>
+          <span>${safeLabel}</span>
+        </div>
 
-      ${finalActualKey ? `
-      <div style="background: #fee2e2; border: 1px solid #f87171; border-radius: 8px; padding: 14px; margin-bottom: 24px; color: #991b1b;">
-        <strong style="display: block; margin-bottom: 6px;">YOUR SECRET API KEY (DO NOT SHARE):</strong>
-        <code style="background: transparent; color: #991b1b; font-size: 13px; font-family: 'Courier New', Courier, monospace; word-break: break-all; display: block;">${finalActualKey}</code>
-      </div>
-      ` : ""}
+        ${
+          finalActualKey
+            ? `
+        <div class="doc-secret-alert">
+          <span class="doc-secret-title">Provisioned API Key (Store Securely)</span>
+          <code class="doc-secret-value">${escapeDocHtml(finalActualKey)}</code>
+        </div>`
+            : ""
+        }
 
-      <h2 style="font-size: 16px; margin-top: 24px; border-bottom: 1px solid #e5e7eb; padding-bottom: 5px; color: #111827; font-weight: bold;">1. Authentication & Tenant Scope</h2>
-      <p style="margin-bottom: 8px;">Authenticate every request using the <code style="background: #f1f5f9; color: #0f172a; padding: 2px 5px; border-radius: 4px; font-family: monospace;">x-api-key</code> header (or <code style="background: #f1f5f9; color: #0f172a; padding: 2px 5px; border-radius: 4px; font-family: monospace;">Authorization: ApiKey &lt;key&gt;</code>).</p>
-      <p style="margin-bottom: 8px;"><strong>Strict Organization Lock:</strong> Keys issued to an organization are enforced server-side. Reads, commands, panel creation, and notification actions outside your assigned company or branches return <code style="font-family: monospace;">403 Forbidden</code>.</p>
-      <pre style="background: #1e293b; color: #f8fafc; padding: 12px; border-radius: 8px; font-family: monospace; font-size: 11px; line-height: 1.45; margin-bottom: 20px; white-space: pre-wrap; word-break: break-word;"><code>x-api-key: ${displayedKey}
+        <div class="doc-table-wrap">
+          <table class="doc-kv-table">
+            <tbody>
+              <tr><th>Base URL</th><td><code>${safeBaseUrl}</code></td></tr>
+              <tr><th>API Key Header</th><td><code>x-api-key: ${safeDisplayedKey}</code></td></tr>
+              <tr><th>Role</th><td><code>${escapeDocHtml(apiKey.role || "system_integrator")}</code></td></tr>
+              <tr><th>Branch Scope</th><td>${branchScope}</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h2 class="doc-contents-title">Contents</h2>
+        <div class="doc-contents-grid">
+          <a href="#sec-auth" class="doc-contents-cell is-tinted"><span class="doc-contents-num">01</span><span class="doc-contents-label">Authentication &amp; Tenant Scope</span></a>
+          <a href="#sec-health" class="doc-contents-cell is-tinted"><span class="doc-contents-num">05</span><span class="doc-contents-label">Events, Branches, Audit &amp; Health</span></a>
+          <a href="#sec-zones" class="doc-contents-cell"><span class="doc-contents-num">02</span><span class="doc-contents-label">Output Format &amp; Zone States</span></a>
+          <a href="#sec-notify" class="doc-contents-cell"><span class="doc-contents-num">06</span><span class="doc-contents-label">Notifications &amp; Latency</span></a>
+          <a href="#sec-commands" class="doc-contents-cell is-tinted"><span class="doc-contents-num">03</span><span class="doc-contents-label">Hardware Commands</span></a>
+          <a href="#sec-code" class="doc-contents-cell is-tinted"><span class="doc-contents-num">07</span><span class="doc-contents-label">Code Examples</span></a>
+          <a href="#sec-panels" class="doc-contents-cell"><span class="doc-contents-num">04</span><span class="doc-contents-label">Panels Endpoints</span></a>
+          <a href="#sec-errors" class="doc-contents-cell"><span class="doc-contents-num">08</span><span class="doc-contents-label">HTTP Status Codes</span></a>
+        </div>
+
+        <section id="sec-auth" class="doc-section">
+          <h2 class="doc-h2"><span class="doc-h2-num">01</span>Authentication &amp; Tenant Scope</h2>
+          <p class="doc-lead">
+            Include the <code class="doc-inline-code">x-api-key</code> header (or <code class="doc-inline-code">Authorization: ApiKey &lt;key&gt;</code>) on all requests. Requests outside your assigned organization or branches return <code class="doc-inline-code">403 Forbidden</code>.
+          </p>
+          <div class="doc-code-wrap">
+            <div class="doc-code-header"><span>HTTP Headers</span><span>Required</span></div>
+            <pre class="doc-code"><code>x-api-key: ${safeDisplayedKey}
 Content-Type: application/json</code></pre>
+          </div>
+          <div class="doc-table-wrap">
+            <table class="doc-navy-table">
+              <thead>
+                <tr><th>Method</th><th>Endpoint</th><th>Action</th></tr>
+              </thead>
+              <tbody>
+                <tr><td><code>GET</code></td><td><code>/health</code></td><td>API service availability check (no auth required)</td></tr>
+                <tr><td><code>GET</code></td><td><code>/me</code></td><td>Inspect key role, companyId, and branch assignments</td></tr>
+                <tr><td><code>GET</code></td><td><code>/panels</code></td><td>List authorized panels</td></tr>
+                <tr><td><code>GET</code></td><td><code>/panels/:serial</code></td><td>Read single panel zone-wise state</td></tr>
+                <tr><td><code>POST</code></td><td><code>/panels</code></td><td>Provision panel within scope</td></tr>
+                <tr><td><code>PATCH</code></td><td><code>/panels/:serial</code></td><td>Update panel name, zone names, or status</td></tr>
+                <tr><td><code>PATCH</code></td><td><code>/panels/:serial/zones/:zoneIndex/resolve</code></td><td>Clear zone alarm in cloud state</td></tr>
+                <tr><td><code>DELETE</code></td><td><code>/panels/:serial</code></td><td>Remove panel from scope</td></tr>
+                <tr><td><code>POST</code></td><td><code>/panels/:serial/commands</code></td><td>Dispatch MQTT hardware command</td></tr>
+                <tr><td><code>GET</code></td><td><code>/panels/:serial/events</code></td><td>Query historical alarm/fault/command events</td></tr>
+                <tr><td><code>GET</code></td><td><code>/branches</code></td><td>List authorized branches</td></tr>
+                <tr><td><code>GET</code></td><td><code>/audit-logs</code></td><td>Query scoped audit trail</td></tr>
+                <tr><td><code>GET / PATCH</code></td><td><code>/health/:branchId</code></td><td>Read or update branch subsystem health</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
 
-      <h2 style="font-size: 16px; margin-top: 24px; border-bottom: 1px solid #e5e7eb; padding-bottom: 5px; color: #111827; font-weight: bold;">2. Output Format & Zone State Reference</h2>
-      <p style="margin-bottom: 8px;">API key calls return clean, zone-wise JSON objects without raw internal fields, plus the original hardware <code style="font-family: monospace;">rawString</code> for auditability.</p>
-
-      <strong style="color: #374151; display: block; margin-top: 12px; margin-bottom: 6px;">GET /panels/:serial Output Format:</strong>
-      <pre style="background: #1e293b; color: #f8fafc; padding: 12px; border-radius: 8px; font-family: monospace; font-size: 11px; line-height: 1.45; margin-bottom: 16px; white-space: pre-wrap; word-break: break-word;"><code>{
+        <section id="sec-zones" class="doc-section">
+          <h2 class="doc-h2"><span class="doc-h2-num">02</span>Output Format &amp; Zone States</h2>
+          <p class="doc-lead">
+            API key queries return clean zone-wise state objects plus the hardware <code class="doc-inline-code">rawString</code>.
+          </p>
+          <div class="doc-code-wrap">
+            <div class="doc-code-header"><span>GET /panels/:serial</span><span>200 OK</span></div>
+            <pre class="doc-code"><code>{
   "serial": "219111",
   "name": "Main Warehouse Panel",
   "panelType": "Fire Alarm",
-  "companyId": "${apiKey.companyId || "comp_123"}",
+  "companyId": "${safeCompanyId}",
   "branchId": "branch_north_facility",
   "online": true,
   "alarm": true,
   "zones": {
-    // Standard zones (zone1..zone8) possible outputs per zone:
-    // "NORMAL"      -> Healthy / circuit closed standby
-    // "FIRE_ALARM"  -> Active fire alarm ("ALARM" on Security panels)
-    // "FAULT_SHORT" -> Short circuit fault across conductors
-    // "FAULT_OPEN"  -> Broken wire / open circuit fault
-    // "ISOLATE"     -> Zone manually bypassed / isolated
-    // "OFFLINE"     -> Uninitialized or disconnected
     "zone1": "NORMAL",
     "zone2": "FIRE_ALARM",
     "zone3": "FAULT_SHORT",
@@ -70,163 +162,164 @@ Content-Type: application/json</code></pre>
     "zone6": "NORMAL",
     "zone7": "NORMAL",
     "zone8": "OFFLINE",
-
-    // Special hardware zones at the end ("NORMAL" | "TRIGGERED" | "OFFLINE"):
-    // Fire Alarm special zones:
-    "earthFault": "NORMAL",  // Earthing / ground leakage fault
-    "evacuate": "NORMAL",    // Manual Evacuate (EVA) trigger active
-    "lowBattery": "NORMAL"   // Backup battery voltage low
-    // Security panels instead emit: "tamper", "sirenCut", "evacuate", "lowBattery", "nightZone"
+    "earthFault": "NORMAL",
+    "evacuate": "NORMAL",
+    "lowBattery": "NORMAL"
   },
   "rawString": "219111$1$2$3$4$5$1$1$0",
   "updatedAt": "2026-11-26T15:20:00.000Z"
 }</code></pre>
+          </div>
+          <div class="doc-callout">
+            <strong>Security Panels:</strong> Set <code class="doc-inline-code">panelType: "Security"</code> emits <code class="doc-inline-code">ALARM</code> on <code class="doc-inline-code">zone1–zone8</code> and uses special keys <code class="doc-inline-code">tamper</code>, <code class="doc-inline-code">sirenCut</code>, <code class="doc-inline-code">evacuate</code>, <code class="doc-inline-code">lowBattery</code>, and <code class="doc-inline-code">nightZone</code>.
+          </div>
+          <div class="doc-table-wrap">
+            <table class="doc-navy-table">
+              <thead>
+                <tr><th>Zone Value</th><th>Applies To</th><th>Condition</th></tr>
+              </thead>
+              <tbody>
+                <tr><td><span class="doc-badge doc-badge-green">NORMAL</span></td><td>All zones</td><td>Circuit closed, healthy standby</td></tr>
+                <tr><td><span class="doc-badge doc-badge-red">FIRE_ALARM</span> / <span class="doc-badge doc-badge-red">ALARM</span></td><td>zone1–zone8</td><td>Active fire or security alarm trigger</td></tr>
+                <tr><td><span class="doc-badge doc-badge-amber">FAULT_SHORT</span></td><td>zone1–zone8</td><td>Short circuit across conductors</td></tr>
+                <tr><td><span class="doc-badge doc-badge-amber">FAULT_OPEN</span></td><td>zone1–zone8</td><td>Open circuit / broken wire</td></tr>
+                <tr><td><span class="doc-badge doc-badge-slate">ISOLATE</span></td><td>zone1–zone8</td><td>Zone manually bypassed / isolated</td></tr>
+                <tr><td><span class="doc-badge doc-badge-slate">OFFLINE</span></td><td>All zones</td><td>No telemetry or panel disconnected</td></tr>
+                <tr><td><span class="doc-badge doc-badge-indigo">TRIGGERED</span></td><td>Special zones</td><td>Active earthFault, evacuate, lowBattery, tamper, sirenCut, nightZone</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
 
-      <div class="doc-table-wrap">
-        <table style="width: 100%; border-collapse: collapse; font-size: 11px; border: 1px solid #e5e7eb; min-width: 460px;">
-          <thead>
-            <tr style="background: #f1f5f9; text-align: left;">
-              <th style="padding: 7px; border: 1px solid #e5e7eb;">Zone Output</th>
-              <th style="padding: 7px; border: 1px solid #e5e7eb;">Applies To</th>
-              <th style="padding: 7px; border: 1px solid #e5e7eb;">Meaning</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr><td style="padding: 6px; border: 1px solid #e5e7eb; font-family: monospace; color: #166534; font-weight: 600;">NORMAL</td><td style="padding: 6px; border: 1px solid #e5e7eb;">All zones</td><td style="padding: 6px; border: 1px solid #e5e7eb;">Circuit closed, standby mode.</td></tr>
-            <tr style="background: #fef2f2;"><td style="padding: 6px; border: 1px solid #e5e7eb; font-family: monospace; color: #dc2626; font-weight: 700;">FIRE_ALARM / ALARM</td><td style="padding: 6px; border: 1px solid #e5e7eb;">zone1–zone8</td><td style="padding: 6px; border: 1px solid #e5e7eb;">Fire sensor / manual call point triggered ("ALARM" on Security).</td></tr>
-            <tr><td style="padding: 6px; border: 1px solid #e5e7eb; font-family: monospace; color: #d97706; font-weight: 600;">FAULT_SHORT</td><td style="padding: 6px; border: 1px solid #e5e7eb;">zone1–zone8</td><td style="padding: 6px; border: 1px solid #e5e7eb;">Short circuit detected on zone line.</td></tr>
-            <tr><td style="padding: 6px; border: 1px solid #e5e7eb; font-family: monospace; color: #d97706; font-weight: 600;">FAULT_OPEN</td><td style="padding: 6px; border: 1px solid #e5e7eb;">zone1–zone8</td><td style="padding: 6px; border: 1px solid #e5e7eb;">Open circuit / wire break detected.</td></tr>
-            <tr><td style="padding: 6px; border: 1px solid #e5e7eb; font-family: monospace; color: #4b5563; font-weight: 600;">ISOLATE</td><td style="padding: 6px; border: 1px solid #e5e7eb;">zone1–zone8</td><td style="padding: 6px; border: 1px solid #e5e7eb;">Zone disabled / isolated for maintenance.</td></tr>
-            <tr><td style="padding: 6px; border: 1px solid #e5e7eb; font-family: monospace; color: #6b7280; font-weight: 600;">OFFLINE</td><td style="padding: 6px; border: 1px solid #e5e7eb;">All zones</td><td style="padding: 6px; border: 1px solid #e5e7eb;">No telemetry yet or panel disconnected.</td></tr>
-            <tr style="background: #f8fafc;"><td style="padding: 6px; border: 1px solid #e5e7eb; font-family: monospace; color: #4338ca; font-weight: 600;">TRIGGERED</td><td style="padding: 6px; border: 1px solid #e5e7eb;">Special zones</td><td style="padding: 6px; border: 1px solid #e5e7eb;">Active state on earthFault, evacuate, lowBattery, tamper, sirenCut, nightZone.</td></tr>
-          </tbody>
-        </table>
-      </div>
-
-      <div style="page-break-before: always;"></div>
-
-      <h2 style="font-size: 16px; margin-top: 24px; border-bottom: 1px solid #e5e7eb; padding-bottom: 5px; color: #111827; font-weight: bold;">3. Hardware Commands Reference (POST /panels/:serial/commands)</h2>
-      <p style="margin-bottom: 8px;">Queue remote commands to a connected panel. The gateway dispatches commands via MQTT to the hardware and records status + acknowledgements.</p>
-
-      <div class="doc-table-wrap">
-        <table style="width: 100%; border-collapse: collapse; font-size: 11px; border: 1px solid #e5e7eb; min-width: 460px;">
-          <thead>
-            <tr style="background: #f1f5f9; text-align: left;">
-              <th style="padding: 7px; border: 1px solid #e5e7eb;">Command String</th>
-              <th style="padding: 7px; border: 1px solid #e5e7eb;">Action</th>
-              <th style="padding: 7px; border: 1px solid #e5e7eb;">Notes</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr><td style="padding: 6px; border: 1px solid #e5e7eb; font-family: monospace; font-weight: 700;">ARM</td><td style="padding: 6px; border: 1px solid #e5e7eb;">Trigger global fire alarm / arm night zone</td><td style="padding: 6px; border: 1px solid #e5e7eb;">Triggers ALARM_TRIGGERED webhook.</td></tr>
-            <tr><td style="padding: 6px; border: 1px solid #e5e7eb; font-family: monospace; font-weight: 700;">ZONE OFF</td><td style="padding: 6px; border: 1px solid #e5e7eb;">Silence sounder &amp; reset all zones to NORMAL</td><td style="padding: 6px; border: 1px solid #e5e7eb;">Triggers ALARM_RESOLVED webhook.</td></tr>
-            <tr><td style="padding: 6px; border: 1px solid #e5e7eb; font-family: monospace; font-weight: 700;">EVA / EVAC</td><td style="padding: 6px; border: 1px solid #e5e7eb;">Trigger emergency evacuation siren</td><td style="padding: 6px; border: 1px solid #e5e7eb;">Allowed on all Fire &amp; Security panels.</td></tr>
-            <tr><td style="padding: 6px; border: 1px solid #e5e7eb; font-family: monospace; font-weight: 700;">RESET 1 .. RESET 8</td><td style="padding: 6px; border: 1px solid #e5e7eb;">Reset an individual zone number</td><td style="padding: 6px; border: 1px solid #e5e7eb;">When enabled in panel allowedCommands.</td></tr>
-            <tr><td style="padding: 6px; border: 1px solid #e5e7eb; font-family: monospace; font-weight: 700;">ISO1 .. ISO8</td><td style="padding: 6px; border: 1px solid #e5e7eb;">Toggle isolation on zone 1–8</td><td style="padding: 6px; border: 1px solid #e5e7eb;">Available on panels on gateway 136.66.72.191.</td></tr>
-            <tr><td style="padding: 6px; border: 1px solid #e5e7eb; font-family: monospace; font-weight: 700;">MOB=01=+919876543210</td><td style="padding: 6px; border: 1px solid #e5e7eb;">Program GSM alert contact (slots 01–09)</td><td style="padding: 6px; border: 1px solid #e5e7eb;">Phone must match 8–15 digits or + prefix.</td></tr>
-          </tbody>
-        </table>
-      </div>
-
-      <strong style="color: #374151; display: block; margin-bottom: 6px;">Sample Command Requests &amp; Responses:</strong>
-      <pre style="background: #1e293b; color: #f8fafc; padding: 12px; border-radius: 8px; font-family: monospace; font-size: 11px; line-height: 1.45; margin-bottom: 16px; white-space: pre-wrap; word-break: break-word;"><code># 1. Silence / Reset Panel
-curl -X POST "${baseUrl}/panels/219111/commands" \\
-  -H "x-api-key: ${displayedKey}" \\
+        <section id="sec-commands" class="doc-section">
+          <h2 class="doc-h2"><span class="doc-h2-num">03</span>Hardware Commands (POST /panels/:serial/commands)</h2>
+          <div class="doc-table-wrap">
+            <table class="doc-navy-table">
+              <thead>
+                <tr><th>Command String</th><th>Action</th><th>Notes</th></tr>
+              </thead>
+              <tbody>
+                <tr><td><code>ARM</code></td><td>Trigger global alarm / arm night zone</td><td>Dispatches ALARM_TRIGGERED webhook</td></tr>
+                <tr><td><code>ZONE OFF</code></td><td>Silence sounder &amp; reset all zones to NORMAL</td><td>Dispatches ALARM_RESOLVED webhook</td></tr>
+                <tr><td><code>EVA / EVAC</code></td><td>Trigger emergency evacuation siren</td><td>Allowed on Fire &amp; Security panels</td></tr>
+                <tr><td><code>RESET 1 .. RESET 8</code></td><td>Reset individual zone (1–8)</td><td>Requires inclusion in panel allowedCommands</td></tr>
+                <tr><td><code>ISO1 .. ISO8</code></td><td>Toggle zone isolation (1–8)</td><td>Supported on gateway 136.66.72.191</td></tr>
+                <tr><td><code>MOB=01=+919876543210</code></td><td>Program GSM alert number (slots 01–09)</td><td>8–15 digits with optional leading +</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="doc-code-wrap">
+            <div class="doc-code-header"><span>cURL Command Examples</span><span>202 Accepted</span></div>
+            <pre class="doc-code"><code># 1. Silence / Reset Panel
+curl -X POST "${safeBaseUrl}/panels/219111/commands" \\
+  -H "x-api-key: ${safeDisplayedKey}" \\
   -H "Content-Type: application/json" \\
-  -d '{
-    "command": "ZONE OFF",
-    "txMode": "plain"        // Optional: "plain" (default) or "framed"
-  }'
+  -d '{ "command": "ZONE OFF", "txMode": "plain" }'
 
 # 2. Trigger Evacuation
-curl -X POST "${baseUrl}/panels/219111/commands" \\
-  -H "x-api-key: ${displayedKey}" \\
+curl -X POST "${safeBaseUrl}/panels/219111/commands" \\
+  -H "x-api-key: ${safeDisplayedKey}" \\
   -H "Content-Type: application/json" \\
   -d '{ "command": "EVA" }'
 
 # 3. Isolate Zone 3
-curl -X POST "${baseUrl}/panels/219111/commands" \\
-  -H "x-api-key: ${displayedKey}" \\
+curl -X POST "${safeBaseUrl}/panels/219111/commands" \\
+  -H "x-api-key: ${safeDisplayedKey}" \\
   -H "Content-Type: application/json" \\
   -d '{ "command": "ISO3" }'
 
 # 4. Program Mobile Alert Slot 01
-curl -X POST "${baseUrl}/panels/219111/commands" \\
-  -H "x-api-key: ${displayedKey}" \\
+curl -X POST "${safeBaseUrl}/panels/219111/commands" \\
+  -H "x-api-key: ${safeDisplayedKey}" \\
   -H "Content-Type: application/json" \\
   -d '{ "command": "MOB=01=+919876543210" }'
 
 // Response (HTTP 202 Accepted)
 { "ok": true, "serial": "219111", "commandId": "cmd_9a8b7c6d5e", "status": "queued" }</code></pre>
+          </div>
+          <div class="doc-callout">
+            <strong>Command Queueing:</strong> HTTP <code class="doc-inline-code">202 Accepted</code> confirms MQTT dispatch queueing; hardware confirmation appears as a <code class="doc-inline-code">command_ack</code> event in <code class="doc-inline-code">GET /panels/:serial/events</code>.
+          </div>
+        </section>
 
-      <h2 style="font-size: 16px; margin-top: 24px; border-bottom: 1px solid #e5e7eb; padding-bottom: 5px; color: #111827; font-weight: bold;">4. Complete Endpoints &amp; Payload Catalog</h2>
-
-      <h3 style="font-size: 13px; margin-top: 14px; color: #374151; font-weight: bold;">A. Panels CRUD</h3>
-      <pre style="background: #1e293b; color: #f8fafc; padding: 12px; border-radius: 8px; font-family: monospace; font-size: 11px; line-height: 1.45; margin-bottom: 14px; white-space: pre-wrap; word-break: break-word;"><code># List all scoped panels (limit up to 500)
-curl -X GET "${baseUrl}/panels?limit=200" -H "x-api-key: ${displayedKey}"
+        <section id="sec-panels" class="doc-section">
+          <h2 class="doc-h2"><span class="doc-h2-num">04</span>Panels Endpoints</h2>
+          <div class="doc-code-wrap">
+            <div class="doc-code-header"><span>Panels CRUD &amp; Zone Clear</span><span>REST</span></div>
+            <pre class="doc-code"><code># List scoped panels (?limit=1..500, ?companyId= optional for global key)
+curl -X GET "${safeBaseUrl}/panels?limit=200" -H "x-api-key: ${safeDisplayedKey}"
 // Output: { "panels": [ { "serial": "219111", "alarm": false, "zones": { ... } } ], "nextPageToken": "219111" }
 
 # Register / provision a panel
-curl -X POST "${baseUrl}/panels" -H "x-api-key: ${displayedKey}" -H "Content-Type: application/json" \\
+curl -X POST "${safeBaseUrl}/panels" -H "x-api-key: ${safeDisplayedKey}" -H "Content-Type: application/json" \\
   -d '{ "serial": "219112", "name": "Basement Panel", "branchId": "branch_01", "zoneCount": 8, "panelType": "Fire Alarm" }'
 // Output (201): { "ok": true, "serial": "219112" }
 
-# Update panel details / zone names / emergency numbers
-curl -X PATCH "${baseUrl}/panels/219111" -H "x-api-key: ${displayedKey}" -H "Content-Type: application/json" \\
+# Update panel metadata / zone labels
+curl -X PATCH "${safeBaseUrl}/panels/219111" -H "x-api-key: ${safeDisplayedKey}" -H "Content-Type: application/json" \\
   -d '{ "name": "Warehouse East", "zoneNames": { "0": "Loading Bay", "1": "Server Room" }, "enabled": true }'
 // Output: { "ok": true, "serial": "219111" }
 
 # Resolve single zone alarm (0-based zoneIndex 0..7)
-curl -X PATCH "${baseUrl}/panels/219111/zones/1/resolve" -H "x-api-key: ${displayedKey}"
+curl -X PATCH "${safeBaseUrl}/panels/219111/zones/1/resolve" -H "x-api-key: ${safeDisplayedKey}"
 // Output: { "ok": true, "serial": "219111", "zoneIndex": 1, "alarm": false }
 
 # Delete panel
-curl -X DELETE "${baseUrl}/panels/219112" -H "x-api-key: ${displayedKey}"
+curl -X DELETE "${safeBaseUrl}/panels/219112" -H "x-api-key: ${safeDisplayedKey}"
 // Output: { "ok": true, "serial": "219112", "deleted": true }</code></pre>
+          </div>
+        </section>
 
-      <h3 style="font-size: 13px; margin-top: 14px; color: #374151; font-weight: bold;">B. Events, Branches, Audit Logs &amp; Health</h3>
-      <pre style="background: #1e293b; color: #f8fafc; padding: 12px; border-radius: 8px; font-family: monospace; font-size: 11px; line-height: 1.45; margin-bottom: 14px; white-space: pre-wrap; word-break: break-word;"><code># Panel Event History (limit up to 200)
-curl -X GET "${baseUrl}/panels/219111/events?limit=50" -H "x-api-key: ${displayedKey}"
-// Possible event types:
+        <section id="sec-health" class="doc-section">
+          <h2 class="doc-h2"><span class="doc-h2-num">05</span>Events, Branches, Audit &amp; Health</h2>
+          <div class="doc-code-wrap">
+            <div class="doc-code-header"><span>GET /panels/:serial/events &amp; Org Queries</span><span>200 OK</span></div>
+            <pre class="doc-code"><code># Panel Event History (limit 1..200)
+curl -X GET "${safeBaseUrl}/panels/219111/events?limit=50" -H "x-api-key: ${safeDisplayedKey}"
 {
   "events": [
     { "id": "e1", "type": "alarm", "serial": "219111", "zone": "zone2", "timestamp": "2026-11-26T15:00:00.000Z" },
-    { "id": "e2", "type": "fault", "serial": "219111", "zone": "zone4", "faultType": "open", "timestamp": "2026-11-26T15:01:00.000Z" }, // "short" | "open" | "isolate"
+    { "id": "e2", "type": "fault", "serial": "219111", "zone": "zone4", "faultType": "open", "timestamp": "2026-11-26T15:01:00.000Z" },
     { "id": "e3", "type": "clear", "serial": "219111", "zone": "zone2", "timestamp": "2026-11-26T15:02:00.000Z" },
     { "id": "e4", "type": "command_ack", "serial": "219111", "command": "ZONE OFF", "ackPayload": "OK", "timestamp": "2026-11-26T15:02:01.000Z" },
     { "id": "e5", "type": "status", "serial": "219111", "zones": { "zone1": "NORMAL" }, "rawString": "219111$1$1$1$1$1$1$1$1", "timestamp": "2026-11-26T15:03:00.000Z" }
   ]
 }
 
-# List authorized branches
-curl -X GET "${baseUrl}/branches" -H "x-api-key: ${displayedKey}"
+# Token identity &amp; authorized branches
+curl -X GET "${safeBaseUrl}/me" -H "x-api-key: ${safeDisplayedKey}"
+curl -X GET "${safeBaseUrl}/branches" -H "x-api-key: ${safeDisplayedKey}"
 
-# Audit logs (supports ?branchId=&panelId=&action=&from=&to=&limit=100)
-curl -X GET "${baseUrl}/audit-logs?limit=50" -H "x-api-key: ${displayedKey}"
+# Audit logs (?branchId=&amp;panelId=&amp;action=&amp;from=&amp;to=&amp;limit=100)
+curl -X GET "${safeBaseUrl}/audit-logs?limit=50" -H "x-api-key: ${safeDisplayedKey}"
 
-# Branch health systems (systemType: "fire" | "security" | "gsm" | "access_control" | "cctv")
-curl -X GET "${baseUrl}/health/branch_01" -H "x-api-key: ${displayedKey}"
-curl -X GET "${baseUrl}/health/branch_01/logs" -H "x-api-key: ${displayedKey}"
+# Branch subsystem health ("fire" | "security" | "gsm" | "access_control" | "cctv")
+curl -X GET "${safeBaseUrl}/health/branch_01" -H "x-api-key: ${safeDisplayedKey}"
+curl -X GET "${safeBaseUrl}/health/branch_01/logs" -H "x-api-key: ${safeDisplayedKey}"</code></pre>
+          </div>
+        </section>
 
-# Alert banner notification endpoints
-curl -X POST "${baseUrl}/panels/219111/notifications/seen" -H "x-api-key: ${displayedKey}"
-curl -X POST "${baseUrl}/panels/219111/notifications/clear" -H "x-api-key: ${displayedKey}"</code></pre>
+        <section id="sec-notify" class="doc-section">
+          <h2 class="doc-h2"><span class="doc-h2-num">06</span>Notifications &amp; Telemetry Latency</h2>
+          <div class="doc-callout">
+            <strong>Telemetry Cadence:</strong> Alarms, faults, and zone clears bypass throttling and commit within <strong>&lt; 1–2 seconds</strong>. Steady standby heartbeats flush every <strong>30 seconds</strong>. Use Real-Time Webhooks for instant HTTP push alerts.
+          </div>
+          <div class="doc-code-wrap">
+            <div class="doc-code-header"><span>Alert State Endpoints</span><span>POST</span></div>
+            <pre class="doc-code"><code>curl -X POST "${safeBaseUrl}/panels/219111/notifications/seen" -H "x-api-key: ${safeDisplayedKey}"
+curl -X POST "${safeBaseUrl}/panels/219111/notifications/clear" -H "x-api-key: ${safeDisplayedKey}"
+curl -X POST "${safeBaseUrl}/notifications/clear-all" -H "x-api-key: ${safeDisplayedKey}"</code></pre>
+          </div>
+        </section>
 
-      <div style="page-break-before: always;"></div>
+        <section id="sec-code" class="doc-section">
+          <h2 class="doc-h2"><span class="doc-h2-num">07</span>Code Examples</h2>
+          <h3 class="doc-h3">Node.js (fetch)</h3>
+          <div class="doc-code-wrap">
+            <div class="doc-code-header"><span>JavaScript / Node 18+</span><span>fetch</span></div>
+            <pre class="doc-code"><code>const BASE = "${safeBaseUrl}";
+const HEADERS = { "x-api-key": "${safeDisplayedKey}", "Content-Type": "application/json" };
 
-      <h2 style="font-size: 16px; margin-top: 24px; border-bottom: 1px solid #e5e7eb; padding-bottom: 5px; color: #111827; font-weight: bold;">5. Code Examples &amp; Real-Time Behavior</h2>
-
-      <div style="background: #f0fdf4; border: 1px solid #86efac; border-radius: 8px; padding: 12px; margin-bottom: 14px;">
-        <p style="margin: 0; color: #15803d; font-size: 12px;">
-          <strong>Update Speed:</strong> Fire alarms, faults, and zone clears bypass throttling and update in <strong>&lt; 1–2 seconds</strong>. Steady normal heartbeats update every <strong>30 seconds</strong>. For push alerts without polling, configure a Real-Time Webhook under Settings → Webhooks.
-        </p>
-      </div>
-
-      <strong style="color: #374151; display: block; margin-bottom: 4px;">Node.js (fetch) Example:</strong>
-      <pre style="background: #1e293b; color: #f8fafc; padding: 12px; border-radius: 8px; font-family: monospace; font-size: 11px; line-height: 1.45; margin-bottom: 14px; white-space: pre-wrap; word-break: break-word;"><code>const BASE = "${baseUrl}";
-const HEADERS = { "x-api-key": "${displayedKey}", "Content-Type": "application/json" };
-
-// Check all panels & detect active alarms/faults
 const res = await fetch(\`\${BASE}/panels\`, { headers: HEADERS });
 const { panels } = await res.json();
 
@@ -239,46 +332,51 @@ for (const panel of panels) {
   }
 }
 
-// Send ZONE OFF command
 await fetch(\`\${BASE}/panels/219111/commands\`, {
   method: "POST",
   headers: HEADERS,
   body: JSON.stringify({ command: "ZONE OFF" })
 });</code></pre>
+          </div>
 
-      <strong style="color: #374151; display: block; margin-bottom: 4px;">Python (requests) Example:</strong>
-      <pre style="background: #1e293b; color: #f8fafc; padding: 12px; border-radius: 8px; font-family: monospace; font-size: 11px; line-height: 1.45; margin-bottom: 14px; white-space: pre-wrap; word-break: break-word;"><code>import requests
+          <h3 class="doc-h3">Python (requests)</h3>
+          <div class="doc-code-wrap">
+            <div class="doc-code-header"><span>Python 3</span><span>requests</span></div>
+            <pre class="doc-code"><code>import requests
 
-BASE = "${baseUrl}"
-HEADERS = {"x-api-key": "${displayedKey}", "Content-Type": "application/json"}
+BASE = "${safeBaseUrl}"
+HEADERS = {"x-api-key": "${safeDisplayedKey}", "Content-Type": "application/json"}
 
 panel = requests.get(f"{BASE}/panels/219111", headers=HEADERS, timeout=10).json()
 for zone_name, state in panel["zones"].items():
     if state != "NORMAL":
-        print(f"{panel['serial']} -> {zone_name}: {state}")</code></pre>
+        print(f"{panel['serial']} -&gt; {zone_name}: {state}")</code></pre>
+          </div>
+        </section>
 
-      <strong style="color: #374151; display: block; margin-bottom: 6px;">HTTP Response Codes:</strong>
-      <div class="doc-table-wrap">
-        <table style="width: 100%; border-collapse: collapse; font-size: 11px; border: 1px solid #e5e7eb; min-width: 400px;">
-          <thead>
-            <tr style="background: #f1f5f9; text-align: left;">
-              <th style="padding: 6px; border: 1px solid #e5e7eb;">Status</th>
-              <th style="padding: 6px; border: 1px solid #e5e7eb;">Meaning</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr><td style="padding: 6px; border: 1px solid #e5e7eb; font-family: monospace;">200 / 201 / 202</td><td style="padding: 6px; border: 1px solid #e5e7eb;">Success / Resource Created / Command Queued</td></tr>
-            <tr><td style="padding: 6px; border: 1px solid #e5e7eb; font-family: monospace;">400</td><td style="padding: 6px; border: 1px solid #e5e7eb;">Invalid serial, unsupported command, or malformed body</td></tr>
-            <tr><td style="padding: 6px; border: 1px solid #e5e7eb; font-family: monospace;">401</td><td style="padding: 6px; border: 1px solid #e5e7eb;">Missing, disabled, expired, or invalid API key</td></tr>
-            <tr><td style="padding: 6px; border: 1px solid #e5e7eb; font-family: monospace;">403</td><td style="padding: 6px; border: 1px solid #e5e7eb;">Access denied outside authorized organization or branches</td></tr>
-            <tr><td style="padding: 6px; border: 1px solid #e5e7eb; font-family: monospace;">404</td><td style="padding: 6px; border: 1px solid #e5e7eb;">Panel or resource not found</td></tr>
-          </tbody>
-        </table>
-      </div>
+        <section id="sec-errors" class="doc-section">
+          <h2 class="doc-h2"><span class="doc-h2-num">08</span>HTTP Status Codes</h2>
+          <div class="doc-table-wrap">
+            <table class="doc-navy-table">
+              <thead>
+                <tr><th>Status</th><th>Condition</th></tr>
+              </thead>
+              <tbody>
+                <tr><td><code>200 / 201 / 202</code></td><td>Read OK / Resource created / Hardware command queued</td></tr>
+                <tr><td><code>400</code></td><td>Invalid serial, unsupported command string, or malformed JSON body</td></tr>
+                <tr><td><code>401</code></td><td>Missing, revoked, expired, or invalid API key</td></tr>
+                <tr><td><code>403</code></td><td>Access denied outside authorized organization or branches</td></tr>
+                <tr><td><code>404</code></td><td>Panel, branch, or endpoint not found</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
 
-      <div style="margin-top: 32px; font-size: 11px; color: #9ca3af; text-align: center; border-top: 1px solid #e5e7eb; padding-top: 12px;">
-        Generated on ${new Date().toLocaleString()} for ${orgName}. Confidential.
-      </div>
+        <div class="doc-docfooter">
+          <span>${safeOrg} — Confidential</span>
+          <span>Generated ${escapeDocHtml(new Date().toLocaleString())}</span>
+        </div>
+      </main>
     </div>
   `;
 };
