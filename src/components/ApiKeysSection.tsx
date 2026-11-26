@@ -20,12 +20,13 @@ import {
   ShieldCheck,
   Zap,
   X,
+  Download,
 } from "lucide-react";
 import { ApiKeyService } from "../api/ApiKeyService";
 import { WebhookService } from "../api/WebhookService";
 import { ApiKeyRecord, Branch, Company, WebhookRecord, WebhookTestResult } from "../types";
-import { generateApiKeyDoc } from "../utils/generateApiKeyDoc";
-import { generateWebhookDoc } from "../utils/generateWebhookDoc";
+import { buildApiKeyDocHtml, generateApiKeyDoc } from "../utils/generateApiKeyDoc";
+import { buildWebhookDocHtml, generateWebhookDoc } from "../utils/generateWebhookDoc";
 
 interface ApiKeysSectionProps {
   companyId?: string; // If provided, scoped to company. If omitted, shows all (for super admin)
@@ -105,6 +106,34 @@ export function ApiKeysSection({
     webhook: WebhookRecord | null;
     revealed: boolean;
   } | null>(null);
+
+  const [docModal, setDocModal] = useState<{
+    title: string;
+    html: string;
+    onDownload: () => void;
+  } | null>(null);
+
+  const openApiDoc = (key: ApiKeyRecord, rawKey?: string) => {
+    const orgName = key.companyId
+      ? companies.find((c) => c.id === key.companyId)?.name || key.companyId
+      : "Global Scope";
+    setDocModal({
+      title: `REST API Manual — ${key.label}`,
+      html: buildApiKeyDocHtml(key, orgName, rawKey),
+      onDownload: () => generateApiKeyDoc(key, orgName, rawKey),
+    });
+  };
+
+  const openWebhookDoc = (wh: WebhookRecord, secret?: string) => {
+    const orgName = wh.companyId
+      ? companies.find((c) => c.id === wh.companyId)?.name || wh.companyId
+      : "Global Scope";
+    setDocModal({
+      title: `Webhook Manual — ${wh.description || wh.id}`,
+      html: buildWebhookDocHtml(wh, orgName, secret),
+      onDownload: () => generateWebhookDoc(wh, orgName, secret),
+    });
+  };
 
   useEffect(() => {
     if (companyId) {
@@ -301,35 +330,35 @@ export function ApiKeysSection({
         </div>
 
         {/* Tab Switcher & Create Action */}
-        <div className="flex items-center gap-3">
-          <div className="inline-flex rounded-[8px] bg-[var(--surface-raised)] p-1 border border-[var(--border-subtle)]">
+        <div className="flex flex-wrap items-center justify-between gap-2.5 w-full sm:w-auto">
+          <div className="inline-flex flex-wrap rounded-[8px] bg-[var(--surface-raised)] p-1 border border-[var(--border-subtle)] max-w-full">
             <button
               type="button"
               onClick={() => setActiveTab("api_keys")}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-[6px] text-[12px] font-semibold transition-all ${
+              className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-[6px] text-[11px] sm:text-[12px] font-semibold transition-all ${
                 activeTab === "api_keys"
                   ? "bg-[var(--surface-base)] text-[var(--text-primary)] shadow-sm"
                   : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
               }`}
             >
-              <Key className="h-3.5 w-3.5" />
-              REST API Keys
-              <span className="ml-1 text-[10px] px-1.5 py-0.2 rounded-full bg-[var(--surface-hover)] border border-[var(--border-subtle)]">
+              <Key className="h-3.5 w-3.5 shrink-0" />
+              <span>API Keys</span>
+              <span className="ml-0.5 text-[10px] px-1.5 py-0.2 rounded-full bg-[var(--surface-hover)] border border-[var(--border-subtle)]">
                 {keys.length}
               </span>
             </button>
             <button
               type="button"
               onClick={() => setActiveTab("webhooks")}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-[6px] text-[12px] font-semibold transition-all ${
+              className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-[6px] text-[11px] sm:text-[12px] font-semibold transition-all ${
                 activeTab === "webhooks"
                   ? "bg-[var(--surface-base)] text-emerald-500 shadow-sm"
                   : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
               }`}
             >
-              <Radio className="h-3.5 w-3.5" />
-              Webhooks (Real-Time)
-              <span className="ml-1 text-[10px] px-1.5 py-0.2 rounded-full bg-emerald-500/10 text-emerald-500 border border-emerald-500/20 font-mono">
+              <Radio className="h-3.5 w-3.5 shrink-0" />
+              <span>Webhooks</span>
+              <span className="ml-0.5 text-[10px] px-1.5 py-0.2 rounded-full bg-emerald-500/10 text-emerald-500 border border-emerald-500/20 font-mono">
                 {webhooks.length}
               </span>
             </button>
@@ -398,21 +427,18 @@ export function ApiKeysSection({
                     title="Copy API Key"
                   />
                 </div>
-                <div className="flex gap-2 mt-4">
+                <div className="flex flex-wrap gap-2 mt-4">
                   <button
                     type="button"
                     onClick={() => {
                       const createdKeyRecord = keys.find((k) => k.id === newKey.apiKeyId);
                       if (createdKeyRecord) {
-                        const orgName = createdKeyRecord.companyId
-                          ? companies.find((c) => c.id === createdKeyRecord.companyId)?.name || createdKeyRecord.companyId
-                          : "Global Scope";
-                        generateApiKeyDoc(createdKeyRecord, orgName, newKey.apiKey);
+                        openApiDoc(createdKeyRecord, newKey.apiKey);
                       }
                     }}
                     className="px-4 py-2 bg-[var(--surface-base)] text-[var(--text-primary)] border border-[var(--border-default)] rounded-[6px] text-[12px] font-medium hover:bg-[var(--surface-hover)] transition-colors flex items-center gap-2 shadow-sm"
                   >
-                    <FileText className="h-4 w-4" /> Download Complete Manual
+                    <FileText className="h-4 w-4" /> View &amp; Download Complete Manual
                   </button>
                   <button
                     onClick={() => {
@@ -556,33 +582,28 @@ export function ApiKeysSection({
                     key={key.id}
                     className="rounded-[8px] border border-[var(--border-subtle)] bg-[var(--surface-base)] p-4 shadow-sm hover:border-[var(--border-default)] transition-all"
                   >
-                    <div className="flex items-start justify-between mb-3">
-                      <div className="flex items-center gap-2">
-                        <div className="flex h-8 w-8 items-center justify-center rounded-[6px] bg-[var(--surface-hover)] border border-[var(--border-subtle)]">
+                    <div className="flex items-start justify-between gap-2 mb-3">
+                      <div className="flex items-center gap-2 min-w-0 flex-1">
+                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[6px] bg-[var(--surface-hover)] border border-[var(--border-subtle)]">
                           <Settings2 className="h-4 w-4 text-[var(--text-secondary)]" />
                         </div>
-                        <div>
+                        <div className="min-w-0 flex-1">
                           <h5
                             className="text-[13px] font-bold text-[var(--text-primary)] truncate"
                             title={key.label}
                           >
                             {key.label}
                           </h5>
-                          <p className="text-[10px] text-[var(--text-secondary)] font-mono">
+                          <p className="text-[10px] text-[var(--text-secondary)] font-mono truncate">
                             {key.id} {key.last4 ? `(ends in ${key.last4})` : ""}
                           </p>
                         </div>
                       </div>
-                      <div className="flex gap-2">
+                      <div className="flex gap-2 shrink-0">
                         <button
-                          onClick={() => {
-                            const orgName = key.companyId
-                              ? companies.find((c) => c.id === key.companyId)?.name || key.companyId
-                              : "Global Scope";
-                            generateApiKeyDoc(key, orgName);
-                          }}
+                          onClick={() => openApiDoc(key)}
                           className="flex h-7 w-7 items-center justify-center rounded-[4px] bg-[var(--surface-base)] border border-[var(--border-subtle)] shadow-sm text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-default)] transition-all"
-                          title="Download API Manual"
+                          title="View & Download Complete API Manual"
                         >
                           <FileText className="h-3.5 w-3.5" />
                         </button>
@@ -689,18 +710,13 @@ export function ApiKeysSection({
                   </div>
                 </div>
 
-                <div className="flex gap-2 mt-4">
+                <div className="flex flex-wrap gap-2 mt-4">
                   <button
                     type="button"
-                    onClick={() => {
-                      const orgName = newWebhook.companyId
-                        ? companies.find((c) => c.id === newWebhook.companyId)?.name || newWebhook.companyId
-                        : "Global Scope";
-                      generateWebhookDoc(newWebhook, orgName, newWebhook.secret);
-                    }}
+                    onClick={() => openWebhookDoc(newWebhook, newWebhook.secret)}
                     className="px-4 py-2 bg-[var(--surface-base)] text-[var(--text-primary)] border border-[var(--border-default)] rounded-[6px] text-[12px] font-medium hover:bg-[var(--surface-hover)] transition-colors flex items-center gap-2 shadow-sm"
                   >
-                    <FileText className="h-4 w-4" /> Download Webhook Manual
+                    <FileText className="h-4 w-4" /> View &amp; Download Webhook Manual
                   </button>
                   <button
                     onClick={() => {
@@ -943,14 +959,9 @@ export function ApiKeysSection({
                             <ShieldCheck className="h-3.5 w-3.5" />
                           </button>
                           <button
-                            onClick={() => {
-                              const orgName = wh.companyId
-                                ? companies.find((c) => c.id === wh.companyId)?.name || wh.companyId
-                                : "Global Scope";
-                              generateWebhookDoc(wh, orgName);
-                            }}
+                            onClick={() => openWebhookDoc(wh)}
                             className="flex h-7 w-7 items-center justify-center rounded-[4px] bg-[var(--surface-base)] border border-[var(--border-subtle)] shadow-sm text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-default)] transition-all"
-                            title="Download Webhook Manual"
+                            title="View & Download Webhook Manual"
                           >
                             <FileText className="h-3.5 w-3.5" />
                           </button>
@@ -1211,14 +1222,13 @@ export function ApiKeysSection({
                 </div>
               </div>
 
-              <div className="flex justify-end gap-2 pt-2 border-t border-[var(--border-subtle)]">
+              <div className="flex flex-wrap justify-end gap-2 pt-2 border-t border-[var(--border-subtle)]">
                 <button
                   type="button"
                   onClick={() => {
-                    const orgName = secretModal.webhook?.companyId
-                      ? companies.find((c) => c.id === secretModal.webhook?.companyId)?.name || secretModal.webhook?.companyId
-                      : "Global Scope";
-                    generateWebhookDoc(secretModal.webhook!, orgName, secretModal.webhook?.secret);
+                    if (secretModal.webhook) {
+                      openWebhookDoc(secretModal.webhook, secretModal.webhook.secret);
+                    }
                   }}
                   className="px-3 py-1.5 rounded-[6px] border border-[var(--border-default)] text-[12px] font-medium text-[var(--text-primary)] hover:bg-[var(--surface-hover)] transition-colors flex items-center gap-1.5"
                 >
@@ -1233,6 +1243,47 @@ export function ApiKeysSection({
                 </button>
               </div>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── In-App Responsive Documentation Modal (Phone + App + Web) ─────────── */}
+      {docModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-2 sm:p-4 animate-fade-in"
+          style={{ paddingTop: "max(0.5rem, var(--safe-top))", paddingBottom: "max(0.5rem, var(--safe-bottom))" }}
+        >
+          <div className="w-full max-w-4xl max-h-[90vh] flex flex-col rounded-[14px] border border-[var(--border-subtle)] bg-[var(--surface-base)] shadow-2xl overflow-hidden">
+            <div className="px-3.5 py-2.5 sm:px-5 sm:py-3 border-b border-[var(--border-subtle)] bg-[var(--surface-raised)] flex flex-wrap items-center justify-between gap-2 shrink-0">
+              <div className="flex items-center gap-2 min-w-0 flex-1">
+                <FileText className="h-4 w-4 text-[var(--accent)] shrink-0" />
+                <h4 className="text-[13px] font-bold text-[var(--text-primary)] truncate">
+                  {docModal.title}
+                </h4>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={docModal.onDownload}
+                  className="btn-primary flex items-center gap-1.5 px-3 py-1.5 text-[11px] sm:text-[12px] font-semibold"
+                >
+                  <Download className="h-3.5 w-3.5 shrink-0" />
+                  <span>Save / Share PDF</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDocModal(null)}
+                  className="p-1.5 rounded-[6px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-hover)] transition-colors"
+                  aria-label="Close documentation"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+            <div
+              className="flex-1 overflow-y-auto bg-white text-slate-900 p-2 sm:p-4 [&_.doc-root]:p-2 [&_.doc-root]:sm:p-6 [&_pre]:whitespace-pre-wrap [&_pre]:break-words [&_.doc-table-wrap]:overflow-x-auto"
+              dangerouslySetInnerHTML={{ __html: docModal.html }}
+            />
           </div>
         </div>
       )}

@@ -1,12 +1,13 @@
 import { WebhookRecord } from "../types";
+import { exportDocHtml } from "./docExport";
 
-export const generateWebhookDoc = (webhook: WebhookRecord, orgName: string, actualSecret?: string) => {
+export const buildWebhookDocHtml = (webhook: WebhookRecord, orgName: string, actualSecret?: string): string => {
   const finalSecret = actualSecret || webhook.secret;
   const displayedSecret = finalSecret || "whsec_••••••••••••••••••••••••";
   const eventsList = webhook.events && webhook.events.length > 0 ? webhook.events.join(", ") : "ALL";
 
-  const htmlContent = `
-    <div style="font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; color: #1f2937; background-color: #ffffff; line-height: 1.6; font-size: 12px; padding: 40px; box-sizing: border-box;">
+  return `
+    <div class="doc-root" style="font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; color: #1f2937; background-color: #ffffff; line-height: 1.6; font-size: 12px; box-sizing: border-box;">
       <div style="display: flex; align-items: center; justify-content: space-between; border-bottom: 2px solid #e5e7eb; padding-bottom: 12px; margin-bottom: 20px;">
         <h1 style="font-size: 24px; color: #dc2626; margin: 0; font-weight: bold;">Fyrlinc Webhook Integration Manual</h1>
         <span style="background: #eff6ff; color: #1d4ed8; padding: 4px 10px; border-radius: 9999px; font-weight: 600; font-size: 11px;">REAL-TIME EVENT STREAM</span>
@@ -313,41 +314,24 @@ echo json_encode(['received' => true]);</code></pre>
         </tbody>
       </table>
 
-      <div style="margin-top: 40px; font-size: 11px; color: #9ca3af; text-align: center; border-top: 1px solid #e5e7eb; pt-4">
+      <div style="margin-top: 40px; font-size: 11px; color: #9ca3af; text-align: center; border-top: 1px solid #e5e7eb; padding-top: 12px;">
         Generated on ${new Date().toLocaleString()} for ${orgName}. Fyrlinc Fire & Safety Systems. Confidential.
       </div>
     </div>
   `;
+};
 
+export const generateWebhookDoc = (webhook: WebhookRecord, orgName: string, actualSecret?: string) => {
   if (typeof window === "undefined") {
     return;
   }
 
-  const printWindow = window.open("", "_blank");
-  if (printWindow) {
-    printWindow.document.write(`
-      <html>
-        <head>
-          <title>Fyrlinc_Webhook_Manual_${(webhook.description || webhook.id).replace(/\s+/g, '_')}</title>
-          <style>
-            @media print {
-              body { margin: 0; padding: 20px; -webkit-print-color-adjust: exact; }
-              @page { margin: 10mm; }
-            }
-          </style>
-        </head>
-        <body>
-          ${htmlContent}
-          <script>
-            window.onload = () => {
-              window.print();
-            };
-          </script>
-        </body>
-      </html>
-    `);
-    printWindow.document.close();
-  } else {
-    console.error("Popup blocked. Could not open print window.");
-  }
+  const title = `Fyrlinc_Webhook_Manual_${(webhook.description || webhook.id).replace(/\s+/g, '_')}`;
+  const htmlContent = buildWebhookDocHtml(webhook, orgName, actualSecret);
+
+  void exportDocHtml({
+    htmlContent,
+    pdfFilename: `${title}.pdf`,
+    title,
+  });
 };
