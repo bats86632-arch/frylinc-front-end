@@ -6,6 +6,28 @@ import { collection, getDocs, query, where } from 'firebase/firestore';
 let cachedBranches: Branch[] | null = null;
 let lastFetchTime = 0;
 
+export interface BulkBranchInput {
+  name: string;
+  companyId: string;
+  bsrCode?: string;
+  addressLine1?: string;
+  addressLine2?: string;
+  city?: string;
+  state?: string;
+  zipCode?: string;
+  supervisorName?: string;
+  contactNumber?: string;
+  emailAddress?: string;
+}
+
+export interface BulkBranchResponse {
+  ok: boolean;
+  addedCount: number;
+  branchIds?: string[];
+  failedCount?: number;
+  errors?: Array<{ row?: number; name?: string; error: string }>;
+}
+
 export const BranchService = {
   invalidateCache() {
     cachedBranches = null;
@@ -68,21 +90,11 @@ export const BranchService = {
     return this.getBranches(companyId, true);
   },
 
-  
-  async createBranchesBulk(branches: {
-    name: string;
-    companyId: string;
-    bsrCode?: string;
-    addressLine1?: string;
-    addressLine2?: string;
-    city?: string;
-    state?: string;
-    zipCode?: string;
-    supervisorName?: string;
-    contactNumber?: string;
-    emailAddress?: string;
-  }[]): Promise<{ ok: boolean; addedCount: number }> {
-    const response = await apiClient.post('/branches/bulk', { branches });
+  async createBranchesBulk(
+    branches: BulkBranchInput[],
+    companyId?: string,
+  ): Promise<BulkBranchResponse> {
+    const response = await apiClient.post('/branches/bulk', companyId ? { branches, companyId } : { branches });
     this.invalidateCache();
     return response.data;
   },

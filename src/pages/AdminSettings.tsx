@@ -53,6 +53,8 @@ import { CopyButton } from "../components/CopyButton";
 import { CreateUserModal } from "../components/CreateUserModal";
 import { ApiKeysSection } from "../components/ApiKeysSection";
 import { ApiKeyService } from "../api/ApiKeyService";
+import { saveFile } from "../platform/filesystem";
+import { parseBranchExcelRows } from "../utils/branchExcel";
 import { WebhookService } from "../api/WebhookService";
 
 
@@ -128,11 +130,17 @@ const getAvatarColor = (name: string) => {
 
 function getApiErrorMessage(error: unknown, fallback: string) {
   if (typeof error === "object" && error !== null && "response" in error) {
-    const response = (error as { response?: { data?: { message?: unknown } } })
+    const response = (error as { response?: { data?: { message?: unknown; error?: unknown } } })
       .response;
-    if (typeof response?.data?.message === "string") {
+    if (typeof response?.data?.error === "string" && response.data.error.trim()) {
+      return response.data.error;
+    }
+    if (typeof response?.data?.message === "string" && response.data.message.trim()) {
       return response.data.message;
     }
+  }
+  if (error instanceof Error && error.message) {
+    return error.message;
   }
   return fallback;
 }
@@ -239,7 +247,7 @@ export function AdminSettings() {
     },
   });
 
-  const { hasRole, userData } = useAuth();
+  const { hasRole, userData, refreshUserData, role: currentRole } = useAuth();
   const { panels, loading: panelsLoading, refreshPanels } = usePanels();
   const [editingPanelData, setEditingPanelData] = useState<Panel | null>(null);
   const [editPanelFormLoading, setEditPanelFormLoading] = useState(false);
@@ -650,24 +658,43 @@ export function AdminSettings() {
   };
 
   const downloadBranchTemplate = async () => {
-    const XLSX = await import("xlsx");
-    const ws = XLSX.utils.json_to_sheet([
-      {
-        "Branch Name": "Mumbai South Branch",
-        "BSR Code": "MUM-01",
-        "Address Line 1": "Nariman Point",
-        "Address Line 2": "",
-        "City": "Mumbai",
-        "State": "Maharashtra",
-        "Zip Code": "400021",
-        "Supervisor Name": "John Doe",
-        "Contact Number": "9876543210",
-        "Email Address": "mumbai.south@example.com",
-      }
-    ]);
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, "Branches");
-    XLSX.writeFile(wb, "branch_bulk_template.xlsx");
+    try {
+      const XLSX = await import("xlsx");
+      const ws = XLSX.utils.json_to_sheet([
+        {
+          "Branch Name": "Mumbai South Branch",
+          "BSR Code": "MUM-01",
+          "Address Line 1": "Nariman Point",
+          "Address Line 2": "",
+          "City": "Mumbai",
+          "State": "Maharashtra",
+          "Zip Code": "400021",
+          "Supervisor Name": "John Doe",
+          "Contact Number": "9876543210",
+          "Email Address": "mumbai.south@example.com",
+        },
+      ]);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, "Branches");
+      const out = XLSX.write(wb, { bookType: "xlsx", type: "array" });
+      const blob = new Blob([out], {
+        type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      });
+      const companyName = companies.find((c) => c.id === selectedCompanyId)?.name || "";
+      const safePrefix = companyName
+        .trim()
+        .replace(/[^a-zA-Z0-9_-]+/g, "_")
+        .replace(/^_+|_+$/g, "")
+        .slice(0, 40);
+      const filename = safePrefix ? `${safePrefix}_branches_template.xlsx` : "branch_bulk_template.xlsx";
+      await saveFile({
+        blob,
+        filename,
+        mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      });
+    } catch (err) {
+      setError(getApiErrorMessage(err, "Failed to download branch template"));
+    }
   };
 
   const handleBranchBulkUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -682,47 +709,46 @@ export function AdminSettings() {
 
     try {
       const targetCompanyId = selectedCompanyId;
-      if (!targetCompanyId) throw new Error("No company selected.");
+      if (!targetCompanyId) throw new Error("No organization selected.");
 
       const data = await file.arrayBuffer();
       const XLSX = await import("xlsx");
       const wb = XLSX.read(data, { type: "array" });
       const ws = wb.Sheets[wb.SheetNames[0]];
-      const rows = XLSX.utils.sheet_to_json<any>(ws);
+      const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(ws);
 
       if (rows.length === 0) throw new Error("The uploaded file is empty.");
 
-      for (const [index, row] of rows.entries()) {
-        const rowNum = index + 2;
-        try {
-          const branchName = row["Branch Name"]?.toString().trim();
-          if (!branchName) throw new Error("Branch Name is required.");
+      const parsed = parseBranchExcelRows(rows, targetCompanyId);
+      errors.push(...parsed.errors);
+      failedCount += parsed.failedCount;
 
-          await BranchService.createBranch({
-            name: branchName,
-            companyId: targetCompanyId,
-            bsrCode: row["BSR Code"]?.toString(),
-            addressLine1: row["Address Line 1"]?.toString(),
-            addressLine2: row["Address Line 2"]?.toString(),
-            city: row["City"]?.toString(),
-            state: row["State"]?.toString(),
-            zipCode: row["Zip Code"]?.toString(),
-            supervisorName: row["Supervisor Name"]?.toString(),
-            contactNumber: row["Contact Number"]?.toString(),
-            emailAddress: row["Email Address"]?.toString(),
-          });
-          successCount++;
-        } catch (err: any) {
-          failedCount++;
-          errors.push(`Row ${rowNum} (${row["Branch Name"] || "Unknown"}): ${err.response?.data?.error || err.message}`);
+      if (parsed.validBranches.length > 0) {
+        const CHUNK_SIZE = 200;
+        for (let i = 0; i < parsed.validBranches.length; i += CHUNK_SIZE) {
+          const chunk = parsed.validBranches.slice(i, i + CHUNK_SIZE);
+          const result = await BranchService.createBranchesBulk(chunk, targetCompanyId);
+          successCount += result.addedCount || 0;
+          if (result.failedCount) {
+            failedCount += result.failedCount;
+          }
+          if (Array.isArray(result.errors)) {
+            result.errors.forEach((item) => {
+              errors.push(`Row ${item.row ?? "?"} (${item.name || "Unknown"}): ${item.error}`);
+            });
+          }
         }
       }
 
+      if (successCount > 0 && currentRole === "system_integrator") {
+        await refreshUserData();
+      }
+      BranchService.invalidateCache();
       await reloadBranches();
       setBulkUploadBranchResults({ success: successCount, failed: failedCount, errors });
-    } catch (err: any) {
-      errors.push(`Upload failed: ${err.message}`);
-      setBulkUploadBranchResults({ success: 0, failed: 1, errors });
+    } catch (err: unknown) {
+      errors.push(`Upload failed: ${getApiErrorMessage(err, "Bulk upload failed")}`);
+      setBulkUploadBranchResults({ success: successCount, failed: failedCount || 1, errors });
     } finally {
       setBulkUploadingBranches(false);
       if (bulkBranchFileInputRef.current) bulkBranchFileInputRef.current.value = "";
@@ -799,15 +825,36 @@ export function AdminSettings() {
 
 
   const handleInlineBranchCreate = async (companyId: string) => {
+    const trimmedName = newBranchForm.name?.trim() || "";
+    if (!trimmedName) {
+      setError("Branch Name is required");
+      return;
+    }
     try {
       setInlineEditBranchLoading(true);
-      await BranchService.createBranch({ ...newBranchForm, companyId } as any);
+      await BranchService.createBranch({
+        name: trimmedName,
+        companyId,
+        bsrCode: newBranchForm.bsrCode?.trim(),
+        addressLine1: newBranchForm.addressLine1?.trim(),
+        addressLine2: newBranchForm.addressLine2?.trim(),
+        city: newBranchForm.city?.trim(),
+        state: newBranchForm.state?.trim(),
+        zipCode: newBranchForm.zipCode?.trim(),
+        supervisorName: newBranchForm.supervisorName?.trim(),
+        contactNumber: newBranchForm.contactNumber?.trim(),
+        emailAddress: newBranchForm.emailAddress?.trim(),
+      });
+      if (currentRole === "system_integrator") {
+        await refreshUserData();
+      }
+      BranchService.invalidateCache();
       await reloadBranches();
       showSuccess("Branch created successfully");
       setAddingBranchToCompany(null);
       setNewBranchForm({});
-    } catch (err: any) {
-      setError(err.message || "Failed to create branch");
+    } catch (err: unknown) {
+      setError(getApiErrorMessage(err, "Failed to create branch"));
       setTimeout(() => setError(null), 3000);
     } finally {
       setInlineEditBranchLoading(false);
@@ -816,14 +863,23 @@ export function AdminSettings() {
 
   const handleInlineBranchSave = async (branchId: string) => {
     if (!inlineEditingBranchId) return;
+    const trimmedName = inlineEditBranchForm.name?.trim() || "";
+    if (!trimmedName) {
+      setError("Branch Name cannot be empty");
+      return;
+    }
     try {
       setInlineEditBranchLoading(true);
-      await BranchService.updateBranch(branchId, inlineEditBranchForm);
+      await BranchService.updateBranch(branchId, {
+        ...inlineEditBranchForm,
+        name: trimmedName,
+      });
+      BranchService.invalidateCache();
       await reloadBranches();
       showSuccess("Branch updated successfully");
       setInlineEditingBranchId(null);
-    } catch (err: any) {
-      setError(err.message || "Failed to update branch");
+    } catch (err: unknown) {
+      setError(getApiErrorMessage(err, "Failed to update branch"));
       setTimeout(() => setError(null), 3000);
     } finally {
       setInlineEditBranchLoading(false);
@@ -1121,7 +1177,7 @@ export function AdminSettings() {
       {/* â”€â”€ Hero Cards Grid â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
       <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
         {/* Organization Management Card */}
-        {hasRole(["super_admin"]) && (
+        {hasRole(["system_integrator"]) && (
           <button
             onClick={() => setActiveSection("companies")}
             className="admin-hero-card surface-panel rounded-[16px] p-6 text-left group flex flex-col justify-between h-full"
@@ -1137,7 +1193,9 @@ export function AdminSettings() {
                 Organization Management
               </h3>
               <p className="text-[13px] text-[var(--text-secondary)] leading-relaxed mb-5 flex-1 min-h-[38px]">
-                Create, edit, and manage companies and their branch structures.
+                {hasRole(["super_admin"])
+                  ? "Create, edit, and manage companies and their branch structures."
+                  : "Create and manage branches inside your assigned organizations."}
               </p>
               <div className="flex items-center gap-3 pt-4 border-t border-[var(--border-subtle)] mt-auto">
                 <div className="flex items-center gap-1.5">
@@ -1150,7 +1208,11 @@ export function AdminSettings() {
                   </span>
                 </div>
                 <span className="text-[12px] text-[var(--text-secondary)]">
-                  {companiesLoading ? "● Loading…" : "companies registered"}
+                  {companiesLoading
+                    ? "● Loading…"
+                    : hasRole(["super_admin"])
+                      ? "companies registered"
+                      : "organizations assigned"}
                 </span>
               </div>
             </div>
@@ -1307,7 +1369,7 @@ export function AdminSettings() {
       {/* â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â•  */}
 
       {/* â”€â”€ Organization Management Overlay â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
-      {activeSection === "companies" && createPortal(
+      {activeSection === "companies" && hasRole(["system_integrator"]) && createPortal(
         <div className="fixed inset-0 z-[200]">
           <div
             className="absolute inset-0 bg-[var(--surface-base)]/80 backdrop-blur-md admin-overlay-backdrop"
@@ -1345,23 +1407,27 @@ export function AdminSettings() {
                       className="control-field h-[32px] w-[200px] rounded-[6px] pl-8 pr-3 text-[12px]"
                     />
                   </div>
-                  <button
-                    onClick={() => setBulkUploadModalOpen(true)}
-                    className="flex h-[32px] shrink-0 items-center gap-1.5 rounded-[6px] border border-[var(--border-subtle)] bg-transparent px-[12px] text-[12px] text-[var(--text-primary)] transition-all hover:bg-[var(--surface-raised)]"
-                  >
-                    <Plus className="h-[14px] w-[14px]" />
-                    Use Excel
-                  </button>
-                  <button
-                    onClick={() => {
-                      setLogoFile(null);
-                      setCompanyFormOpen(true);
-                    }}
-                    className="flex h-[32px] shrink-0 items-center gap-1.5 rounded-[6px] border border-[var(--border-subtle)] bg-transparent px-[12px] text-[12px] text-[var(--text-primary)] transition-all hover:bg-[var(--surface-raised)]"
-                  >
-                    <Plus className="h-[14px] w-[14px]" />
-                    Add
-                  </button>
+                  {hasRole(["super_admin"]) && (
+                    <>
+                      <button
+                        onClick={() => setBulkUploadModalOpen(true)}
+                        className="flex h-[32px] shrink-0 items-center gap-1.5 rounded-[6px] border border-[var(--border-subtle)] bg-transparent px-[12px] text-[12px] text-[var(--text-primary)] transition-all hover:bg-[var(--surface-raised)]"
+                      >
+                        <Plus className="h-[14px] w-[14px]" />
+                        Use Excel
+                      </button>
+                      <button
+                        onClick={() => {
+                          setLogoFile(null);
+                          setCompanyFormOpen(true);
+                        }}
+                        className="flex h-[32px] shrink-0 items-center gap-1.5 rounded-[6px] border border-[var(--border-subtle)] bg-transparent px-[12px] text-[12px] text-[var(--text-primary)] transition-all hover:bg-[var(--surface-raised)]"
+                      >
+                        <Plus className="h-[14px] w-[14px]" />
+                        Add
+                      </button>
+                    </>
+                  )}
                   <button
                     onClick={() => setActiveSection(null)}
                     className="flex h-8 w-8 items-center justify-center rounded-[8px] text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] transition-colors"
@@ -1386,7 +1452,7 @@ export function AdminSettings() {
               {/* Scrollable content */}
               <div className="flex-1 overflow-y-auto p-5 sm:p-7">
                 {/* Company creation form */}
-                  {bulkUploadModalOpen && createPortal(
+                  {hasRole(["super_admin"]) && bulkUploadModalOpen && createPortal(
                   <div
                     className="fixed inset-0 z-[9999] flex items-center justify-center"
                     onClick={(e) => {
@@ -1963,28 +2029,30 @@ export function AdminSettings() {
                                     />
                                   </div>
                                 </div>
-                                <div className="flex items-center gap-1 shrink-0">
-                                  <button
-                                    onClick={() => openEditCompany(selectedCompany)}
-                                    className="flex h-[26px] w-[26px] items-center justify-center rounded-[6px] text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] transition-colors"
-                                    aria-label="Edit company"
-                                  >
-                                    <Edit2 className="h-3.5 w-3.5" />
-                                  </button>
-                                  <button
-                                    onClick={() => startDeleteCompany(selectedCompany)}
-                                    className="flex h-[26px] w-[26px] items-center justify-center rounded-[6px] text-[var(--color-error)] hover:bg-[var(--status-danger-bg)] transition-colors"
-                                    aria-label="Delete organization"
-                                  >
-                                    <Trash2 className="h-3.5 w-3.5" />
-                                  </button>
-                                </div>
+                                {hasRole(["super_admin"]) && (
+                                  <div className="flex items-center gap-1 shrink-0">
+                                    <button
+                                      onClick={() => openEditCompany(selectedCompany)}
+                                      className="flex h-[26px] w-[26px] items-center justify-center rounded-[6px] text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] transition-colors"
+                                      aria-label="Edit company"
+                                    >
+                                      <Edit2 className="h-3.5 w-3.5" />
+                                    </button>
+                                    <button
+                                      onClick={() => startDeleteCompany(selectedCompany)}
+                                      className="flex h-[26px] w-[26px] items-center justify-center rounded-[6px] text-[var(--color-error)] hover:bg-[var(--status-danger-bg)] transition-colors"
+                                      aria-label="Delete organization"
+                                    >
+                                      <Trash2 className="h-3.5 w-3.5" />
+                                    </button>
+                                  </div>
+                                )}
                               </div>
                             </div>
 
                             {/* Branches Section */}
                             <div className="px-3 sm:px-5 py-4">
-                              <div className="flex items-center justify-between mb-4">
+                              <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
                                 <div className="flex items-center gap-2">
                                   <div className="flex h-6 w-6 items-center justify-center rounded-[6px] bg-[var(--surface-base)] border border-[var(--border-subtle)] shadow-sm">
                                     <MapPin className="h-3 w-3 text-[var(--text-secondary)]" />
@@ -1994,9 +2062,12 @@ export function AdminSettings() {
                                     {companyBranches.length}
                                   </span>
                                 </div>
-                                <div className="flex items-center gap-2">
+                                <div className="flex flex-wrap items-center gap-2">
                                   <button
-                                    onClick={() => setBulkUploadBranchModalOpen(true)}
+                                    onClick={() => {
+                                      setBulkUploadBranchResults(null);
+                                      setBulkUploadBranchModalOpen(true);
+                                    }}
                                     className="flex h-[28px] items-center gap-1.5 rounded-[6px] border border-[var(--border-subtle)] bg-[var(--surface-base)] px-2.5 text-[11px] font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--surface-hover)] shadow-sm"
                                   >
                                     <Upload className="h-3.5 w-3.5" />
@@ -2126,7 +2197,7 @@ export function AdminSettings() {
                                 <div className="rounded-[10px] border border-dashed border-[var(--border-subtle)] bg-[var(--surface-base)] p-8 text-center">
                                   <MapPin className="mx-auto h-8 w-8 text-[var(--text-secondary)] opacity-30 mb-2" />
                                   <p className="text-[13px] font-medium text-[var(--text-secondary)]">No branches yet</p>
-                                  <p className="text-[12px] text-[var(--text-secondary)] opacity-60 mt-1">Use the edit button on the organization to add branches</p>
+                                  <p className="text-[12px] text-[var(--text-secondary)] opacity-60 mt-1">Use Add Branch or Bulk Upload Branches above to add branches</p>
                                 </div>
                               ) : (
                                 <div className="grid gap-3 grid-cols-1 md:grid-cols-2 lg:grid-cols-2 xl:grid-cols-3">
@@ -2280,7 +2351,7 @@ export function AdminSettings() {
                                                   <span className="text-[10px] text-[var(--text-secondary)] font-mono truncate">{branch.id}</span>
                                                 </div>
                                               </div>
-                                              <div className="absolute top-0 right-0 flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                                              <div className="absolute top-0 right-0 flex items-center gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
                                                 <CopyButton
                                                   textToCopy={branch.id}
                                                   className="text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors h-6 w-6 rounded-[4px] flex items-center justify-center bg-[var(--surface-base)] shadow-sm border border-[var(--border-subtle)]"
@@ -2308,16 +2379,18 @@ export function AdminSettings() {
                                                 >
                                                   <Edit2 className="h-3 w-3" />
                                                 </button>
-                                                <button
-                                                  onClick={(e) => {
-                                                    e.stopPropagation();
-                                                    openDeleteBranchModal(branch);
-                                                  }}
-                                                  className="flex h-6 w-6 items-center justify-center rounded-[4px] bg-[var(--surface-base)] border border-[var(--border-subtle)] shadow-sm text-[var(--color-error)] hover:text-white hover:bg-[var(--color-error)] hover:border-[var(--color-error)] transition-all"
-                                                  title="Delete branch"
-                                                >
-                                                  <Trash2 className="h-3 w-3" />
-                                                </button>
+                                                {hasRole(["head_office"]) && (
+                                                  <button
+                                                    onClick={(e) => {
+                                                      e.stopPropagation();
+                                                      openDeleteBranchModal(branch);
+                                                    }}
+                                                    className="flex h-6 w-6 items-center justify-center rounded-[4px] bg-[var(--surface-base)] border border-[var(--border-subtle)] shadow-sm text-[var(--color-error)] hover:text-white hover:bg-[var(--color-error)] hover:border-[var(--color-error)] transition-all"
+                                                    title="Delete branch"
+                                                  >
+                                                    <Trash2 className="h-3 w-3" />
+                                                  </button>
+                                                )}
 
                                               </div>
                                             </div>
@@ -2348,44 +2421,46 @@ export function AdminSettings() {
                                 </div>
                               )}
                               
-                              <div className="mt-8 border-t border-[var(--border-subtle)] pt-6">
-                                <div className="flex items-center justify-between mb-4">
-                                  <div className="flex items-center gap-2">
-                                    <div className="flex h-6 w-6 items-center justify-center rounded-[6px] bg-[var(--surface-base)] border border-[var(--border-subtle)] shadow-sm">
-                                      <Key className="h-3 w-3 text-[var(--text-secondary)]" />
+                              {hasRole(["head_office"]) && (
+                                <div className="mt-8 border-t border-[var(--border-subtle)] pt-6">
+                                  <div className="flex items-center justify-between mb-4">
+                                    <div className="flex items-center gap-2">
+                                      <div className="flex h-6 w-6 items-center justify-center rounded-[6px] bg-[var(--surface-base)] border border-[var(--border-subtle)] shadow-sm">
+                                        <Key className="h-3 w-3 text-[var(--text-secondary)]" />
+                                      </div>
+                                      <h4 className="text-[13px] font-semibold text-[var(--text-primary)]">Company API & Webhooks</h4>
                                     </div>
-                                    <h4 className="text-[13px] font-semibold text-[var(--text-primary)]">Company API & Webhooks</h4>
+                                    <div className="flex items-center gap-2">
+                                      <button
+                                        onClick={() => {
+                                          setScopedCompanyForApi(selectedCompany);
+                                          setApiOverlayTab("api_keys");
+                                          setActiveSection("api_keys");
+                                        }}
+                                        className="flex items-center gap-1.5 px-3 py-1.5 rounded-[6px] bg-[var(--surface-base)] border border-[var(--border-subtle)] shadow-sm text-[12px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-default)] transition-all"
+                                      >
+                                        <Key className="h-3.5 w-3.5 text-[var(--accent)]" />
+                                        Provision API Key
+                                      </button>
+                                      <button
+                                        onClick={() => {
+                                          setScopedCompanyForApi(selectedCompany);
+                                          setApiOverlayTab("webhooks");
+                                          setActiveSection("webhooks");
+                                        }}
+                                        className="flex items-center gap-1.5 px-3 py-1.5 rounded-[6px] bg-emerald-500/10 border border-emerald-500/20 shadow-sm text-[12px] font-medium text-emerald-600 hover:bg-emerald-500/20 transition-all"
+                                      >
+                                        <Radio className="h-3.5 w-3.5" />
+                                        Provision Webhook
+                                      </button>
+                                    </div>
                                   </div>
-                                  <div className="flex items-center gap-2">
-                                    <button
-                                      onClick={() => {
-                                        setScopedCompanyForApi(selectedCompany);
-                                        setApiOverlayTab("api_keys");
-                                        setActiveSection("api_keys");
-                                      }}
-                                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-[6px] bg-[var(--surface-base)] border border-[var(--border-subtle)] shadow-sm text-[12px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-default)] transition-all"
-                                    >
-                                      <Key className="h-3.5 w-3.5 text-[var(--accent)]" />
-                                      Provision API Key
-                                    </button>
-                                    <button
-                                      onClick={() => {
-                                        setScopedCompanyForApi(selectedCompany);
-                                        setApiOverlayTab("webhooks");
-                                        setActiveSection("webhooks");
-                                      }}
-                                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-[6px] bg-emerald-500/10 border border-emerald-500/20 shadow-sm text-[12px] font-medium text-emerald-600 hover:bg-emerald-500/20 transition-all"
-                                    >
-                                      <Radio className="h-3.5 w-3.5" />
-                                      Provision Webhook
-                                    </button>
+                                  <div className="rounded-[8px] border border-[var(--border-subtle)] bg-[var(--surface-hover)] p-4 text-[12px] text-[var(--text-secondary)]">
+                                    <p>Provision credentials and event streams scoped directly to <strong className="text-[var(--text-primary)]">{selectedCompany?.name}</strong>.</p>
+                                    <p className="mt-1.5 flex items-start gap-1.5"><Zap className="h-3.5 w-3.5 text-emerald-500 mt-0.5 shrink-0" /><span><strong>Webhooks</strong> auto-forward real-time events as they happen. <strong>REST APIs</strong> require calling and polling.</span></p>
                                   </div>
                                 </div>
-                                <div className="rounded-[8px] border border-[var(--border-subtle)] bg-[var(--surface-hover)] p-4 text-[12px] text-[var(--text-secondary)]">
-                                  <p>Provision credentials and event streams scoped directly to <strong className="text-[var(--text-primary)]">{selectedCompany?.name}</strong>.</p>
-                                  <p className="mt-1.5 flex items-start gap-1.5"><Zap className="h-3.5 w-3.5 text-emerald-500 mt-0.5 shrink-0" /><span><strong>Webhooks</strong> auto-forward real-time events as they happen. <strong>REST APIs</strong> require calling and polling.</span></p>
-                                </div>
-                              </div>
+                              )}
 
                               </div>
                             </div>

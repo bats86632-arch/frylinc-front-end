@@ -80,4 +80,70 @@ describe('BranchService', () => {
     const merged = await BranchService.getBranches();
     expect(merged.map(b => b.id)).toEqual(['b1', 'b2']);
   });
+
+  it('creates a single branch and invalidates branch cache', async () => {
+    (apiClient.get as any).mockResolvedValueOnce({
+      data: { branches: [{ id: 'b1', name: 'Old Branch', companyId: 'comp-1' }] },
+    });
+    await BranchService.getBranches();
+
+    (apiClient.post as any).mockResolvedValueOnce({
+      data: { ok: true, branchId: 'b_created' },
+    });
+    const created = await BranchService.createBranch({
+      name: 'New Branch',
+      companyId: 'comp-1',
+      city: 'Mumbai',
+    });
+
+    expect(apiClient.post).toHaveBeenCalledWith('/branches', {
+      name: 'New Branch',
+      companyId: 'comp-1',
+      city: 'Mumbai',
+    });
+    expect(created).toEqual({ ok: true, branchId: 'b_created' });
+
+    (apiClient.get as any).mockResolvedValueOnce({
+      data: { branches: [{ id: 'b1', name: 'Old Branch', companyId: 'comp-1' }, { id: 'b_created', name: 'New Branch', companyId: 'comp-1' }] },
+    });
+    const refreshed = await BranchService.getBranches();
+    expect(apiClient.get).toHaveBeenCalledTimes(2);
+    expect(refreshed.map((b) => b.id)).toEqual(['b1', 'b_created']);
+  });
+
+  it('creates branches in bulk with target companyId and invalidates cache', async () => {
+    (apiClient.post as any).mockResolvedValueOnce({
+      data: {
+        ok: true,
+        addedCount: 2,
+        branchIds: ['b_10', 'b_11'],
+        failedCount: 0,
+        errors: [],
+      },
+    });
+
+    const payload = [
+      { name: 'Branch A', companyId: 'comp-1', bsrCode: 'A-01' },
+      { name: 'Branch B', companyId: 'comp-1', bsrCode: 'B-02' },
+    ];
+    const res = await BranchService.createBranchesBulk(payload, 'comp-1');
+
+    expect(apiClient.post).toHaveBeenCalledWith('/branches/bulk', {
+      branches: payload,
+      companyId: 'comp-1',
+    });
+    expect(res.addedCount).toBe(2);
+    expect(res.branchIds).toEqual(['b_10', 'b_11']);
+  });
+
+  it('updates an existing branch and invalidates branch cache', async () => {
+    (apiClient.patch as any).mockResolvedValueOnce({ data: { ok: true } });
+
+    await BranchService.updateBranch('b_10', { name: 'Branch A Updated', city: 'Pune' });
+
+    expect(apiClient.patch).toHaveBeenCalledWith('/branches/b_10', {
+      name: 'Branch A Updated',
+      city: 'Pune',
+    });
+  });
 });

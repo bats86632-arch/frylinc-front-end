@@ -114,12 +114,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return readCachedUser() === null;
   });
 
-  const loadUserProfile = async (user: FirebaseUser, forceRefresh = false) => {
+  const loadUserProfile = async (
+    user: FirebaseUser,
+    forceRefresh = false,
+    awaitRemote = false,
+  ) => {
     const tokenResult = await user.getIdTokenResult(forceRefresh);
     const customClaims = tokenResult.claims;
+    const isClaimsOverflow = customClaims.claimsOverflow === true;
 
     let assignments = (customClaims.assignments as Record<string, string[]>) || {};
-    if (Object.keys(assignments).length === 0 && customClaims.companyId) {
+    if (Object.keys(assignments).length === 0 && customClaims.companyId && !isClaimsOverflow) {
       assignments = { [customClaims.companyId as string]: (customClaims.branchIds as string[]) || [] };
     }
 
@@ -129,8 +134,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       displayName: user.displayName || "User",
       role: (customClaims.role as Role) || "end_user",
       companyId: customClaims.companyId as string | undefined,
-      branchIds: (customClaims.branchIds as string[]) || [],
-      assignments,
+      ...(isClaimsOverflow
+        ? {}
+        : {
+            branchIds: (customClaims.branchIds as string[]) || [],
+            assignments,
+          }),
       system_service_account: customClaims.system_service_account === true,
       photoURL: user.photoURL || undefined,
     };
@@ -143,14 +152,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             displayName: prev.displayName ?? initialUserData.displayName,
             photoURL: prev.photoURL ?? initialUserData.photoURL,
           }
-        : (initialUserData as User);
+        : ({
+            ...initialUserData,
+            branchIds: initialUserData.branchIds || [],
+            assignments: initialUserData.assignments || {},
+          } as User);
       writeCachedUser(merged);
       return merged;
     });
     setRole(initialUserData.role as Role);
 
-    // Phase 2: Silent REST sync — fetches full profile from Firestore
-    apiClient
+    // Phase 2: REST sync — fetches full profile (and full assignments on claimsOverflow) from Firestore
+    const remoteSync = apiClient
       .get("/me")
       .then((response) => {
         const profile = response.data;
@@ -184,6 +197,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .catch((error) => {
         console.warn("Silent sync failed:", error);
       });
+
+    if (awaitRemote) {
+      await remoteSync;
+    }
   };
 
   const enterDemoMode = () => {
@@ -244,7 +261,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const refreshUserData = async () => {
     if (isDemoMode) return;
     if (!auth.currentUser) return;
-    await loadUserProfile(auth.currentUser, true);
+    await loadUserProfile(auth.currentUser, true, true);
   };
 
   const updateProfile = async (data: ProfileUpdateData) => {
