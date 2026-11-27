@@ -158,4 +158,28 @@ describe('SI Branch Availability and Assignment Matrix', () => {
     expect(finalBranchIds).toEqual(['b6_1', 'b6_2']);
     expect(role).toBe('end_user');
   });
+
+  it('toggles Select All branches cleanly for an organization in SI matrix without duplicates', () => {
+    const companyBranches = Array.from({ length: 23 }, (_, i) => `branch_${String(i + 1).padStart(2, '0')}`);
+    let assigned: string[] = ['branch_01', 'branch_02'];
+
+    const isAllSelected = (list: string[], all: string[]) =>
+      all.length > 0 && (list.includes('*') || all.every((id) => list.includes(id)));
+
+    expect(isAllSelected(assigned, companyBranches)).toBe(false);
+
+    // Select All
+    assigned = Array.from(new Set(companyBranches));
+    expect(assigned).toHaveLength(23);
+    expect(isAllSelected(assigned, companyBranches)).toBe(true);
+
+    // Deselect single branch clears only that branch
+    assigned = assigned.filter((id) => id !== 'branch_05');
+    expect(assigned).toHaveLength(22);
+    expect(isAllSelected(assigned, companyBranches)).toBe(false);
+
+    // Deselect All clears company branches
+    assigned = [];
+    expect(assigned).toEqual([]);
+  });
 });

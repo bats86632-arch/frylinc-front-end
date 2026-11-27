@@ -203,6 +203,7 @@ export function CreateUserModal({
   const [siAssignments, setSiAssignments] = useState<Record<string, string[]>>({});
   const [submitting, setSubmitting] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
 
   const isEditMode = !!editingUser;
   const schema = isEditMode ? editSchema : createSchema;
@@ -287,6 +288,7 @@ export function CreateUserModal({
 
     prevIsOpenRef.current = true;
     prevEditingUserRef.current = currentUserId;
+    setSubmitError(null);
 
     // Refresh branches and companies in background on open
     reloadBranches();
@@ -302,7 +304,13 @@ export function CreateUserModal({
       setSelectedRole(editingUser.role);
 
       if (editingUser.role === "system_integrator") {
-        const assignments = editingUser.assignments || {};
+        const rawAssignments = editingUser.assignments || {};
+        const assignments =
+          Object.keys(rawAssignments).length > 0
+            ? rawAssignments
+            : editingUser.companyId
+              ? { [editingUser.companyId]: editingUser.branchIds || [] }
+              : {};
         setSiAssignments(assignments);
         const compIds = Object.keys(assignments);
         const firstComp = compIds[0] || editingUser.companyId || defaultCompanyId || "";
@@ -366,6 +374,7 @@ export function CreateUserModal({
   const onSubmit = async (formData: CreateFormData | EditFormData) => {
     if (!selectedRole) return;
     setSubmitting(true);
+    setSubmitError(null);
 
     try {
       let finalCompanyId: string | undefined;
@@ -400,7 +409,7 @@ export function CreateUserModal({
           email: formData.email,
           password: formData.password || undefined,
           role: selectedRole,
-          companyId: finalCompanyId,
+          companyId: finalCompanyId ?? null,
           branchIds: finalBranchIds,
           assignments: finalAssignments,
         });
@@ -421,12 +430,12 @@ export function CreateUserModal({
 
       onClose();
     } catch (err: unknown) {
-      onError(
-        getApiErrorMessage(
-          err,
-          isEditMode ? "Failed to update user" : "Failed to create user",
-        ),
+      const msg = getApiErrorMessage(
+        err,
+        isEditMode ? "Failed to update user" : "Failed to create user",
       );
+      setSubmitError(msg);
+      onError(msg);
     } finally {
       setSubmitting(false);
     }
@@ -467,25 +476,44 @@ export function CreateUserModal({
     companyId: string,
     branchId: string,
     checked: boolean,
+    allCompanyBranchIds: string[] = [],
   ) => {
     setSiAssignments((prev) => {
       const next = { ...prev };
+      const current = next[companyId] || [];
+      // Expand wildcard before modifying individual branches
+      const baseList = current.includes("*") ? allCompanyBranchIds : current;
       if (checked) {
-        next[companyId] = [...(next[companyId] || []), branchId];
+        next[companyId] = Array.from(new Set([...baseList, branchId]));
       } else {
-        next[companyId] = (next[companyId] || []).filter(
-          (id) => id !== branchId,
-        );
+        next[companyId] = baseList.filter((id) => id !== branchId);
       }
       return next;
     });
   };
 
+  const handleToggleAllSiBranches = (
+    companyId: string,
+    allCompanyBranchIds: string[],
+    checked: boolean,
+  ) => {
+    setSiAssignments((prev) => ({
+      ...prev,
+      [companyId]: checked ? Array.from(new Set(allCompanyBranchIds)) : [],
+    }));
+  };
+
   // ── Branch checkbox toggle (for EU/HO) ──
   const handleToggleBranch = (branchId: string, checked: boolean) => {
     setSelectedBranchIds((prev) =>
-      checked ? [...prev, branchId] : prev.filter((id) => id !== branchId),
+      checked
+        ? Array.from(new Set([...prev, branchId]))
+        : prev.filter((id) => id !== branchId),
     );
+  };
+
+  const handleToggleAllBranches = (allBranchIds: string[], checked: boolean) => {
+    setSelectedBranchIds(checked ? Array.from(new Set(allBranchIds)) : []);
   };
 
   if (!isOpen) return null;
@@ -782,6 +810,30 @@ export function CreateUserModal({
                                 </p>
                               ) : (
                                 <div className="space-y-1 max-h-[160px] overflow-y-auto rounded-[8px] border border-[var(--border-subtle)] bg-[var(--surface-base)] p-2">
+                                  {availableBranches.length > 0 && (
+                                    <label className="flex cursor-pointer items-center gap-2.5 rounded-[6px] px-2 py-1.5 border-b border-[var(--border-subtle)] mb-1 bg-[var(--surface-hover)]/60 hover:bg-[var(--surface-hover)] transition-colors">
+                                      <input
+                                        type="checkbox"
+                                        checked={
+                                          availableBranches.length > 0 &&
+                                          availableBranches.every((b) =>
+                                            selectedBranchIds.includes(b.id),
+                                          )
+                                        }
+                                        disabled={submitting}
+                                        onChange={(e) =>
+                                          handleToggleAllBranches(
+                                            availableBranches.map((b) => b.id),
+                                            e.target.checked,
+                                          )
+                                        }
+                                        className="h-4 w-4 rounded border-[var(--border-subtle)] bg-transparent accent-[var(--accent)]"
+                                      />
+                                      <span className="text-[12px] font-semibold text-[var(--text-primary)]">
+                                        Select All ({availableBranches.length})
+                                      </span>
+                                    </label>
+                                  )}
                                   {availableBranches.map((branch) => (
                                     <label
                                       key={branch.id}
@@ -895,6 +947,19 @@ export function CreateUserModal({
                                             allModalBranches,
                                             compId,
                                           );
+                                        const compBranchIds = compBranches.map(
+                                          (b) => b.id,
+                                        );
+                                        const allCompBranchesSelected =
+                                          compBranchIds.length > 0 &&
+                                          (assignedBranchIds.includes("*") ||
+                                            compBranchIds.every((id) =>
+                                              assignedBranchIds.includes(id),
+                                            ));
+                                        const displayBranchCount =
+                                          assignedBranchIds.includes("*")
+                                            ? compBranchIds.length
+                                            : assignedBranchIds.length;
 
                                         return (
                                           <div
@@ -909,7 +974,7 @@ export function CreateUserModal({
                                                   {company?.name || compId}
                                                 </span>
                                                 <span className="text-[9px] text-[var(--text-secondary)] bg-[var(--surface-base)] px-1.5 py-0.5 rounded-[4px] border border-[var(--border-subtle)]">
-                                                  {assignedBranchIds.length}{" "}
+                                                  {displayBranchCount}{" "}
                                                   branches
                                                 </span>
                                               </div>
@@ -926,41 +991,67 @@ export function CreateUserModal({
                                             </div>
 
                                             {/* Branch checkboxes */}
-                                            <div className="p-2 space-y-0.5 max-h-[130px] overflow-y-auto bg-[var(--surface-base)]">
+                                            <div className="p-2 space-y-0.5 max-h-[160px] overflow-y-auto bg-[var(--surface-base)]">
                                               {compBranches.length === 0 ? (
                                                 <p className="text-[10px] text-[var(--text-secondary)] px-1 py-1">
                                                   No branches found for this
                                                   company.
                                                 </p>
                                               ) : (
-                                                compBranches.map((b) => (
-                                                  <label
-                                                    key={b.id}
-                                                    className="flex cursor-pointer items-center gap-2 rounded-[4px] px-2 py-1 hover:bg-[var(--surface-hover)] transition-colors"
-                                                  >
+                                                <>
+                                                  <label className="flex cursor-pointer items-center gap-2 rounded-[4px] px-2 py-1.5 mb-1 border-b border-[var(--border-subtle)] bg-[var(--surface-hover)]/60 hover:bg-[var(--surface-hover)] transition-colors">
                                                     <input
                                                       type="checkbox"
-                                                      checked={assignedBranchIds.includes(
-                                                        b.id,
-                                                      )}
+                                                      checked={allCompBranchesSelected}
                                                       disabled={submitting}
                                                       onChange={(e) =>
-                                                        handleToggleSiBranch(
+                                                        handleToggleAllSiBranches(
                                                           compId,
-                                                          b.id,
+                                                          compBranchIds,
                                                           e.target.checked,
                                                         )
                                                       }
                                                       className="h-3.5 w-3.5 rounded border-[var(--border-subtle)] bg-transparent accent-[var(--accent)]"
                                                     />
-                                                    <span className="text-[11px] text-[var(--text-primary)]">
-                                                      {b.name}
-                                                    </span>
-                                                    <span className="ml-auto font-mono text-[9px] text-[var(--text-secondary)]">
-                                                      {b.id.slice(0, 6)}…
+                                                    <span className="text-[11px] font-semibold text-[var(--text-primary)]">
+                                                      Select All ({compBranches.length})
                                                     </span>
                                                   </label>
-                                                ))
+                                                  {compBranches.map((b) => (
+                                                    <label
+                                                      key={b.id}
+                                                      className="flex cursor-pointer items-center gap-2 rounded-[4px] px-2 py-1 hover:bg-[var(--surface-hover)] transition-colors"
+                                                    >
+                                                      <input
+                                                        type="checkbox"
+                                                        checked={
+                                                          assignedBranchIds.includes(
+                                                            "*",
+                                                          ) ||
+                                                          assignedBranchIds.includes(
+                                                            b.id,
+                                                          )
+                                                        }
+                                                        disabled={submitting}
+                                                        onChange={(e) =>
+                                                          handleToggleSiBranch(
+                                                            compId,
+                                                            b.id,
+                                                            e.target.checked,
+                                                            compBranchIds,
+                                                          )
+                                                        }
+                                                        className="h-3.5 w-3.5 rounded border-[var(--border-subtle)] bg-transparent accent-[var(--accent)]"
+                                                      />
+                                                      <span className="text-[11px] text-[var(--text-primary)]">
+                                                        {b.name}
+                                                      </span>
+                                                      <span className="ml-auto font-mono text-[9px] text-[var(--text-secondary)]">
+                                                        {b.id.slice(0, 6)}…
+                                                      </span>
+                                                    </label>
+                                                  ))}
+                                                </>
                                               )}
                                             </div>
                                           </div>
@@ -1017,6 +1108,11 @@ export function CreateUserModal({
           </div>
 
           {/* ── Footer ── */}
+          {submitError && (
+            <div className="px-6 py-2.5 bg-red-500/10 border-t border-red-500/30 text-[12px] text-red-400">
+              {submitError}
+            </div>
+          )}
           <div className="flex items-center justify-between gap-3 px-6 py-4 border-t border-[var(--border-subtle)] shrink-0">
             <button
               type="button"

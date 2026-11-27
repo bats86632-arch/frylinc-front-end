@@ -42,7 +42,10 @@ export const UserService = {
 
   async updateUser(
     uid: string,
-    data: Partial<User> & { password?: string },
+    data: Omit<Partial<User>, "companyId"> & {
+      companyId?: string | null;
+      password?: string;
+    },
   ): Promise<User> {
     const response = await apiClient.patch(`/users/${uid}`, data);
     this.invalidateCache();
